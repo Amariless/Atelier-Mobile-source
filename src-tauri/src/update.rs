@@ -1,7 +1,8 @@
 // update.rs — auto-actualización vía GitHub Releases (Fase 4 del plan).
 //
-// No hay Play Store de por medio -- el repo https://github.com/Amariless/
-// alejo-tools-mobile es público a propósito para que esto funcione SIN
+// No hay Play Store de por medio -- las releases viven en el repo público
+// https://github.com/Amariless/alejo-tools-mobile-releases (el código
+// fuente está en un repo privado aparte) para que esto funcione SIN
 // token embebido en la app (un token de verdad no se puede esconder de
 // forma segura dentro de un .apk que cualquiera puede descompilar).
 //
@@ -17,7 +18,7 @@
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
-const REPO_API: &str = "https://api.github.com/repos/Amariless/alejo-tools-mobile/releases/latest";
+const REPO_API: &str = "https://api.github.com/repos/Amariless/alejo-tools-mobile-releases/releases/latest";
 
 #[derive(Deserialize)]
 struct GhAsset {
@@ -149,7 +150,7 @@ pub async fn download_and_install_update(app: AppHandle, url: String) -> Result<
     // llegan como "browser_download_url" de este mismo repo de GitHub (ver
     // check_for_update más arriba) -- se exige ese mismo prefijo antes de
     // pedir nada por red.
-    const ALLOWED_PREFIX: &str = "https://github.com/Amariless/alejo-tools-mobile/";
+    const ALLOWED_PREFIX: &str = "https://github.com/Amariless/alejo-tools-mobile-releases/";
     if !url.starts_with(ALLOWED_PREFIX) {
         return Err("URL de actualización no permitida.".to_string());
     }

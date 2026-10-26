@@ -7,6 +7,10 @@ name: Build y publicar Android
 # revisa el release más reciente desde Configuración → Buscar
 # actualización (ver update.rs) sin que haga falta pasar el .apk a mano.
 #
+# Los releases se publican en el repo público Amariless/alejo-tools-mobile-releases
+# (este repo es privado). Requiere además el secret RELEASES_TOKEN: un token
+# fine-grained con "Contents: read & write" SOLO sobre ese repo.
+#
 # Requiere 3 secrets del repo (Settings → Secrets and variables →
 # Actions) para firmar con la MISMA clave que las versiones ya instaladas
 # -- si no están seteados, el build va a fallar en el paso "Configurar
@@ -131,5 +135,8 @@ jobs:
             o usá "Buscar actualización" dentro de la app (Configuración).
           make_latest: true
           files: ${{ steps.apk.outputs.path }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # El código es privado: el release se publica en el repo público
+          # aparte (GITHUB_TOKEN solo alcanza al repo actual, hace falta un
+          # token con permiso de escritura sobre ese otro repo).
+          repository: Amariless/alejo-tools-mobile-releases
+          token: ${{ secrets.RELEASES_TOKEN }}
