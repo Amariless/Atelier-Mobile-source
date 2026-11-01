@@ -1,6 +1,6 @@
 package com.alejo.toolsmobile
 
-// ShareBridge — puente Kotlin<->Rust para "Compartir a Alejo Tools" (ver
+// ShareBridge — puente Kotlin<->Rust para "Compartir a Atelier" (ver
 // AndroidManifest.xml, activity-alias ShareReceiverActivity para
 // ACTION_SEND). Mismo patrón "consume-once" que PdfBridge.pendingUri:
 // MainActivity.captureShareIntent() guarda acá el texto compartido por

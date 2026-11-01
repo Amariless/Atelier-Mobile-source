@@ -7,7 +7,7 @@ name: Build y publicar Android
 # revisa el release más reciente desde Configuración → Buscar
 # actualización (ver update.rs) sin que haga falta pasar el .apk a mano.
 #
-# Los releases se publican en el repo público Amariless/alejo-tools-mobile-releases
+# Los releases se publican en el repo público Amariless/atelier-mobile-releases
 # (este repo es privado). Requiere además el secret RELEASES_TOKEN: un token
 # fine-grained con "Contents: read & write" SOLO sobre ese repo.
 #
@@ -111,7 +111,7 @@ jobs:
 
       - name: Ubicar el APK generado
         id: apk
-        # Se copia a un nombre fijo y prolijo (alejo-tools.apk) en vez de
+        # Se copia a un nombre fijo y prolijo (atelier.apk) en vez de
         # publicar "app-universal-debug.apk" tal cual lo nombra Tauri --
         # ese nombre no cambia entre releases, así que a simple vista en
         # GitHub parece "el mismo archivo de siempre" aunque el contenido
@@ -120,7 +120,7 @@ jobs:
         run: |
           f=$(find src-tauri/gen/android/app/build/outputs/apk -iname "*.apk" | head -1)
           test -n "$f" || { echo "No se generó ningún .apk"; exit 1; }
-          out="$RUNNER_TEMP/alejo-tools.apk"
+          out="$RUNNER_TEMP/atelier.apk"
           cp "$f" "$out"
           echo "path=$out" >> "$GITHUB_OUTPUT"
 
@@ -128,7 +128,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.version }}
-          name: "Alejo Tools v${{ steps.version.outputs.version }}"
+          name: "Atelier v${{ steps.version.outputs.version }}"
           body: |
             Build automática desde el commit ${{ github.sha }}.
             Instalala directo en el cel: bajá el .apk de abajo y abrilo,
@@ -138,5 +138,5 @@ jobs:
           # El código es privado: el release se publica en el repo público
           # aparte (GITHUB_TOKEN solo alcanza al repo actual, hace falta un
           # token con permiso de escritura sobre ese otro repo).
-          repository: Amariless/alejo-tools-mobile-releases
+          repository: Amariless/atelier-mobile-releases
           token: ${{ secrets.RELEASES_TOKEN }}

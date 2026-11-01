@@ -145,7 +145,7 @@ pub async fn clock_get_weather(lat: f64, lon: f64) -> Result<WeatherInfo, String
     if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
         return Err("Coordenadas fuera de rango.".to_string());
     }
-    let client = crate::tls::client("AlejoToolsMobile-Weather/1.0", 15);
+    let client = crate::tls::client("Atelier-Weather/1.0", 15);
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day"
     );

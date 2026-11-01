@@ -385,7 +385,7 @@ registerRenderer("lectordocs", {
                 const permCard = el("div", { className: "ld-perm-card" });
                 permCard.innerHTML = `
                     <div class="ld-status-title">Falta un permiso</div>
-                    <div class="ld-status-sub">Para leer archivos guardados en el teléfono hace falta darle a Alejo Tools acceso a "Todos los archivos".</div>`;
+                    <div class="ld-status-sub">Para leer archivos guardados en el teléfono hace falta darle a Atelier acceso a "Todos los archivos".</div>`;
                 const btn = el("button", { className: "primary", textContent: "Dar permiso" });
                 btn.onclick = async () => { try { await invoke("sync_request_storage_permission"); } catch (e) { alert("Error: " + e); } };
                 content.append(permCard, btn);

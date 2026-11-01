@@ -1,4 +1,4 @@
-// lib.rs — shell de Alejo Tools Mobile.
+// lib.rs — shell de Atelier.
 //
 // Mismo patrón de descubrimiento de herramientas que la app de escritorio
 // (alejo-tools/src-tauri/src/lib.rs): cada carpeta en tools/ con un

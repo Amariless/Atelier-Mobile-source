@@ -1,4 +1,4 @@
-// main.js — shell de Alejo Tools Mobile.
+// main.js — shell de Atelier.
 //
 // Mismo patrón que la app de escritorio (alejo-tools/src/main.js): cada
 // herramienta vive en tools/<Id>/ con tool.json + ui.js + style.css
@@ -834,7 +834,7 @@ function showBaseChrome() {
     appBarSettings.classList.remove("hidden");
     appBar.classList.remove("app-bar--tool");
     appBarIcon.innerHTML = "";
-    appBarTitle.textContent = "Alejo Tools";
+    appBarTitle.textContent = "Atelier";
     appBarDesc.textContent = "";
     styleOverride.textContent = "";
     pillarTabbar.classList.remove("hidden");

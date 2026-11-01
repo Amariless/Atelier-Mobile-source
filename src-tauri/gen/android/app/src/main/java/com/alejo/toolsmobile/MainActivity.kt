@@ -126,7 +126,7 @@ class MainActivity : TauriActivity() {
   // reuse la misma Activity en vez de crear una nueva -- eso NO pasa por
   // onCreate() de nuevo, pasa por acá. Sin este override, "Abrir con..."
   // desde otra app funcionaría la primera vez (app cerrada) pero se
-  // quedaría sin efecto si Alejo Tools ya estaba abierta.
+  // quedaría sin efecto si Atelier ya estaba abierta.
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     capturePdfIntent(intent)
