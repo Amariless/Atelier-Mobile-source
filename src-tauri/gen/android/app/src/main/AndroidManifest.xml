@@ -121,7 +121,7 @@
             android:theme="@style/Theme.alejo_tools_mobile" />
 
         <!-- NUEVO (pedido del usuario, compartir una canción desde
-             YouTube/el navegador/etc. directo "con Alejo Tools", estilo
+             YouTube/el navegador/etc. directo "con Atelier", estilo
              Snaptube): un activity-alias (no una Activity nueva) que
              apunta a la MISMA MainActivity, reusa el proceso Tauri ya
              corriendo y todo downloader.rs tal cual (limpieza de

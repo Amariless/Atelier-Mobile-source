@@ -220,7 +220,7 @@ pub async fn links_fetch(app: AppHandle, id: String) -> Result<FetchedContent, S
     let items = read_all(&app)?;
     let link = items.iter().find(|l| l.id == id).cloned().ok_or("Enlace no encontrado")?;
 
-    let client = crate::tls::client("AlejoToolsMobile-LeerDespues/1.0", 20);
+    let client = crate::tls::client("Atelier-LeerDespues/1.0", 20);
     let resp = client.get(&link.url).send().await.map_err(|e| format!("No se pudo cargar la página: {e}"))?;
     if !resp.status().is_success() {
         return Err(format!("El sitio respondió {}", resp.status()));

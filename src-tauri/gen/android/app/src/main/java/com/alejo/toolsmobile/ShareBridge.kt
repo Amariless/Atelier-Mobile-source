@@ -7,7 +7,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Collections
 
-// ShareBridge — puente Kotlin<->Rust para "Compartir a Alejo Tools" (ver
+// ShareBridge — puente Kotlin<->Rust para "Compartir a Atelier" (ver
 // AndroidManifest.xml, activity-alias ShareReceiverActivity para ACTION_SEND
 // y ACTION_SEND_MULTIPLE).
 //

@@ -386,7 +386,7 @@ registerRenderer("syncmanager", {
                     <div>
                         <div class="sm-status-title">Falta un permiso</div>
                         <div class="sm-status-sub">Para revisar archivos duplicados y conflictos de sincronización
-                        hace falta darle a Alejo Tools acceso a "Todos los archivos" -- Android lo pide así
+                        hace falta darle a Atelier acceso a "Todos los archivos" -- Android lo pide así
                         desde la versión 11 para poder leer la carpeta que sincroniza Syncthing.</div>
                     </div>`;
                 const btn = el("button", { className: "primary", textContent: "Dar permiso" });

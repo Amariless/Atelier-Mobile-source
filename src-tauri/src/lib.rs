@@ -1,4 +1,4 @@
-// lib.rs — shell de Alejo Tools Mobile.
+// lib.rs — shell de Atelier.
 //
 // Mismo patrón de descubrimiento de herramientas que la app de escritorio
 // (alejo-tools/src-tauri/src/lib.rs): cada carpeta en tools/ con un
@@ -200,7 +200,7 @@ pub fn refresh_asset_scope(app: &tauri::AppHandle) {
 fn cleanup_stale_update_apk(app: &tauri::AppHandle) {
     use tauri::Manager;
     if let Ok(dir) = app.path().app_cache_dir() {
-        let _ = std::fs::remove_file(dir.join("alejo-tools-update.apk"));
+        let _ = std::fs::remove_file(dir.join("atelier-update.apk"));
     }
 }
 

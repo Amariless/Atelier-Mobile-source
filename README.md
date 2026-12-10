@@ -1,4 +1,4 @@
-# Alejo Tools Mobile
+# Atelier
 
 App hermana de [alejo-tools](https://github.com/Amariless/alejo-tools) para
 Android, hecha con Tauri 2. No es un port 1:1 del escritorio — cada

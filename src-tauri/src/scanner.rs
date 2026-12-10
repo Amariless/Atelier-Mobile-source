@@ -70,7 +70,7 @@ async fn jni_scan(app: &AppHandle, method: &str) -> Result<String, String> {
                             .map_err(|e| format!("launchDocumentScanner falló: {e}"))?;
                         "{}".to_string()
                     } else {
-                        let class = wry::prelude::find_class(env, activity, "com.alejo.toolsmobile.ScanBridge".to_string())?;
+                        let class = wry::prelude::find_class(env, activity, "com.alejo.toolsmobile.ScanBridge".to_string()).map_err(|e| e.to_string())?;
                         let v = env.call_static_method(class, "poll", "()Ljava/lang/String;", &[])
                             .map_err(|e| format!("ScanBridge.poll falló: {e}"))?
                             .l()

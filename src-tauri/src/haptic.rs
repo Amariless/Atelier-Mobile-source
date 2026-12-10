@@ -32,7 +32,7 @@ pub async fn haptic_feedback(app: tauri::AppHandle, kind: String) -> Result<(), 
                         env,
                         activity,
                         "com.alejo.toolsmobile.HapticsBridge".to_string(),
-                    )?;
+                    ).map_err(|e| e.to_string())?;
                     let kind_j = env.new_string(&kind).map_err(|e| e.to_string())?;
                     env.call_static_method(
                         class,

@@ -30,7 +30,7 @@ async fn jni_take_pending_json(app: &tauri::AppHandle) -> Result<String, String>
             let handle = webview.jni_handle();
             handle.exec(move |env, activity, _webview| {
                 let result = (|| -> Result<String, String> {
-                    let class = wry::prelude::find_class(env, activity, "com.alejo.toolsmobile.ShareBridge".to_string())?;
+                    let class = wry::prelude::find_class(env, activity, "com.alejo.toolsmobile.ShareBridge".to_string()).map_err(|e| e.to_string())?;
                     let json = env
                         .call_static_method(class, "takePendingJson", "()Ljava/lang/String;", &[])
                         .map_err(|e| format!("takePendingJson falló: {e}"))?

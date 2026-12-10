@@ -64,12 +64,13 @@ pub async fn install_apk(app: &tauri::AppHandle, path: &str) -> Result<(), Strin
                                 .call_method(activity, "getPackageName", "()Ljava/lang/String;", &[])
                                 .and_then(|v| v.l())
                                 .map_err(|e| format!("No se pudo leer el package name: {e}"))?;
-                            let uri_string = env.new_string(format!(
-                                "package:{}",
-                                env.get_string(&JString::from(package_name_obj))
-                                    .map_err(|e| e.to_string())?
-                                    .to_string_lossy()
-                            )).map_err(|e| e.to_string())?;
+                            let package_name: String = env
+                                .get_string(&JString::from(package_name_obj))
+                                .map_err(|e| e.to_string())?
+                                .into();
+                            let uri_string = env
+                                .new_string(format!("package:{package_name}"))
+                                .map_err(|e| e.to_string())?;
                             let uri = env
                                 .call_static_method("android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;", &[JValue::Object(&uri_string.into())])
                                 .and_then(|v| v.l())
@@ -82,7 +83,7 @@ pub async fn install_apk(app: &tauri::AppHandle, path: &str) -> Result<(), Strin
                                 .map_err(|e| e.to_string())?;
                             env.call_method(activity, "startActivity", "(Landroid/content/Intent;)V", &[JValue::Object(&settings_intent)])
                                 .map_err(|e| format!("No se pudo abrir Ajustes: {e}"))?;
-                            return Err("Falta el permiso \"Instalar apps desconocidas\" para Alejo Tools -- concedelo en la pantalla que se abrió y volvé a tocar Actualizar.".to_string());
+                            return Err("Falta el permiso \"Instalar apps desconocidas\" para Atelier -- concedelo en la pantalla que se abrió y volvé a tocar Actualizar.".to_string());
                         }
                     }
 
