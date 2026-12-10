@@ -1,0 +1,72 @@
+name: Comprobar Android
+
+# Compila en cada PR la misma variante que se publica (release), sin firmar,
+# sin secrets y sin publicar nada. Es lo único que valida el Kotlin y Gradle
+# antes de llegar a main.
+on:
+  pull_request:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: "27.0.12077973"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Liberar espacio en disco
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/share/boost /usr/share/swift \
+            /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true
+          docker image prune --all --force >/dev/null 2>&1 || true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Pruebas de "atrás"
+        run: node tests/back.test.mjs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('src-tauri/gen/android/**/*.gradle*') }}
+
+      - name: Instalar NDK
+        run: |
+          ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER=$(find "$ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -1)
+          test -n "$SDKMANAGER" || { echo "No se encontró sdkmanager"; exit 1; }
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "ndk;${{ env.NDK_VERSION }}"
+          echo "ANDROID_HOME=$ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ROOT/ndk/${{ env.NDK_VERSION }}" >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - name: Compilar APK (arm64, sin firmar)
+        run: npx tauri android build --apk --target aarch64

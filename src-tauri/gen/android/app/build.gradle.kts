@@ -81,7 +81,11 @@ android {
             }
         }
         getByName("release") {
-            isMinifyEnabled = true
+            // Sin R8: Rust llama a Kotlin por JNI y youtubedl-android
+            // (com.yausername, commons-compress) usa reflexión; minificar
+            // rompe eso recién en el teléfono y apenas achica un APK que es
+            // casi todo binarios nativos.
+            isMinifyEnabled = false
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
