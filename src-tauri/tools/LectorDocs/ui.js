@@ -1049,6 +1049,11 @@ registerRenderer("lectordocs", {
                 renderList();
             }
             renderSheetAndDialogs();
+            ctx.syncBack(root, "lector:hoja", !!(S.menu || S.renameDialog || S.propsDialog), () => {
+                S.menu = null; S.renameDialog = null; S.propsDialog = null;
+                renderView();
+            });
+            ctx.syncBack(root, "lector:indice", !!(S.view === "reader" && S.reader?.showToc), () => { S.reader.showToc = false; renderView(); });
         }
 
         // NUEVO (pedido del usuario -- no arrancar con una carpeta elegida

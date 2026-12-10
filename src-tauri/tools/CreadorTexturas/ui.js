@@ -52,6 +52,9 @@ let S = null;
 // document por cada vez que se entra a esta herramienta.
 let visibilityHandler = null;
 
+// onLeave() vive fuera de render(): necesita una referencia al teardown.
+let teardownPreview = null;
+
 registerRenderer("creadortexturas", {
     render(tool, area) {
         const root = el("div", { className: "tx-root" });
@@ -1249,8 +1252,13 @@ registerRenderer("creadortexturas", {
                 if (S.activeCollection) renderCollectionDetail();
                 else renderCollectionsList();
             }
+            ctx.syncBack(root, "texturas:hoja", !!(S.saveSheetOpen || S.newCollectionDialog || S.collectionMenu || S.renameDialog), () => {
+                S.saveSheetOpen = false; S.newCollectionDialog = null; S.collectionMenu = null; S.renameDialog = null;
+                renderView();
+            });
         }
 
+        teardownPreview = teardownPreview3d;
         renderView();
         loadCollections().then(() => { if (S.tab === "colecciones") renderView(); });
 
@@ -1283,6 +1291,6 @@ registerRenderer("creadortexturas", {
         if (visibilityHandler) { document.removeEventListener("visibilitychange", visibilityHandler); visibilityHandler = null; }
         // F5: el render loop de three.js no debe seguir corriendo (ni el
         // contexto WebGL quedar vivo) con la herramienta oculta.
-        if (S) teardownPreview3d();
+        teardownPreview?.();
     },
 });

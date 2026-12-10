@@ -87,6 +87,7 @@ registerRenderer("escanerodocs", {
             pages: [],       // { path, name, canvas (procesado), imgSrc }
             filter: "original",
             intensity: 0.5,
+            saved: true, // false = hay páginas sin exportar
             busy: false,
             exporting: false,
         };
@@ -117,6 +118,7 @@ registerRenderer("escanerodocs", {
                     S.pages.push({ path: p, name: p.split("/").pop(), img, canvas });
                 } catch (e) { /* página ilegible */ }
             }
+            S.saved = false;
             reprocessAll();
             renderView();
         }
@@ -133,6 +135,7 @@ registerRenderer("escanerodocs", {
 
         function setFilter(f, intensity) {
             S.filter = f;
+            S.saved = false;
             S.intensity = intensity;
             reprocessAll();
             renderView();
@@ -166,6 +169,7 @@ registerRenderer("escanerodocs", {
         // ── Export PDF ─────────────────────────────────────────
         async function exportPdf() {
             if (S.exporting || !S.pages.length) return;
+            if (!(await ensureFolder())) return;
             S.exporting = true;
             renderView();
             try {
@@ -185,6 +189,7 @@ registerRenderer("escanerodocs", {
                 }
                 const name = "escaneo_" + new Date().toISOString().slice(0, 10);
                 const path = await invoke("scanner_export_pdf", { name, pages });
+                S.saved = true;
                 ctx.haptic("success");
                 ctx.toast("PDF guardado", { type: "success" });
                 // Ofrecer abrir/compartir.
@@ -214,6 +219,7 @@ registerRenderer("escanerodocs", {
             const j = idx + dir;
             if (j < 0 || j >= S.pages.length) return;
             [S.pages[idx], S.pages[j]] = [S.pages[j], S.pages[idx]];
+            S.saved = false;
             renderView();
         }
 
@@ -221,6 +227,7 @@ registerRenderer("escanerodocs", {
             const ok = await ctx.confirmDialog({ message: `¿Quitar la página ${idx + 1}?`, confirmLabel: "Quitar", danger: true });
             if (!ok) return;
             S.pages.splice(idx, 1);
+            S.saved = false;
             renderView();
         }
 
@@ -253,9 +260,18 @@ registerRenderer("escanerodocs", {
             return card;
         }
 
+        // Las páginas viven solo en memoria: salir sin exportar las pierde.
+        async function leaveWithPages() {
+            const ok = await ctx.confirmDialog({ title: "Descartar escaneo", message: `Hay ${S.pages.length} página(s) sin exportar a PDF.`, confirmLabel: "Descartar", cancelLabel: "Seguir", danger: true });
+            if (!ok) { renderView(); return; }
+            S.pages = [];
+            history.back();
+        }
+
         function renderView() {
             root.innerHTML = "";
-            const scanBtn = el("button", { className: "ui-btn ui-btn--primary ui-btn--block", textContent: S.busy ? "Escaneando..." : "📄 Escanear documento" });
+            ctx.syncBack(root, "escaner:paginas", !S.saved && S.pages.length > 0, leaveWithPages);
+            const scanBtn = el("button", { className: "ui-btn ui-btn--primary ui-btn--block", textContent: S.busy ? "Escaneando..." : "Escanear documento" });
             scanBtn.disabled = S.busy;
             scanBtn.onclick = doScan;
             root.appendChild(scanBtn);
@@ -281,7 +297,9 @@ registerRenderer("escanerodocs", {
             if (S.filter !== "original") {
                 const label = el("div", { className: "esc-filter-label", textContent: `Intensidad (${Math.round(S.intensity * 100)}%)` });
                 const slider = el("input", { type: "range", min: "0", max: "1", step: "0.05", value: String(S.intensity) });
-                slider.oninput = (e) => setFilter(S.filter, parseFloat(e.target.value));
+                slider.oninput = (e) => { label.textContent = `Intensidad (${Math.round(e.target.value * 100)}%)`; };
+                // Re-renderizar recrea el slider: solo al soltar.
+                slider.onchange = (e) => setFilter(S.filter, parseFloat(e.target.value));
                 filters.append(label, slider);
             }
             root.appendChild(filters);

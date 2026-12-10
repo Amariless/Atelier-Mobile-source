@@ -601,6 +601,10 @@ registerRenderer("descargarmusica", {
             if (S.tab === "descargas") renderDownloadsTab();
             else renderBuscarTab();
             renderSheetAndDialogs();
+            ctx.syncBack(root, "musica:resultado", S.tab !== "descargas" && ["results", "preview", "done", "error"].includes(S.phase), () => {
+                if (S.phase === "preview" && S.results.length) backToResults(); else resetToInput();
+            });
+            ctx.syncBack(root, "musica:hoja", !!(S.menu || S.renameDialog), () => { S.menu = null; S.renameDialog = null; renderView(); });
         }
 
         renderView();

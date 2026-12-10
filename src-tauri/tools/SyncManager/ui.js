@@ -34,6 +34,7 @@ registerRenderer("syncmanager", {
             status: null,
             folders: [],
             folderStatus: {},
+            drafts: {}, // texto a medio escribir, sobrevive a los refrescos
             pending: {},
             devices: [],
             connections: {},
@@ -119,11 +120,13 @@ registerRenderer("syncmanager", {
             };
             wrap.appendChild(openBtn);
             const hostRow = el("div", { className: "input-row" });
-            const hostInp = el("input", { type: "text", id: "sm-host", value: (S.config && S.config.host) || "http://127.0.0.1:8384" });
+            const hostInp = el("input", { type: "text", id: "sm-host", value: S.drafts.host ?? ((S.config && S.config.host) || "http://127.0.0.1:8384") });
             hostRow.append(lbl("Dirección", "sm-host"), hostInp);
 
             const keyRow = el("div", { className: "input-row" });
-            const keyInp = el("input", { type: "text", id: "sm-key", placeholder: "API Key" });
+            const keyInp = el("input", { type: "text", id: "sm-key", placeholder: "API Key", value: S.drafts.key ?? "" });
+            hostInp.oninput = () => { S.drafts.host = hostInp.value; };
+            keyInp.oninput = () => { S.drafts.key = keyInp.value; };
             keyRow.append(lbl("API Key", "sm-key"), keyInp);
 
             const err = el("p", { className: "sm-error hidden" });
@@ -188,6 +191,10 @@ registerRenderer("syncmanager", {
                           <button class="sm-accept-btn primary">Aceptar</button>
                           <button class="sm-dismiss-btn">Ignorar</button>
                         </div>`;
+                    const pathInp = row.querySelector(".sm-accept-path");
+                    const draftKey = `${id}:${deviceId}`;
+                    if (draftKey in S.drafts) pathInp.value = S.drafts[draftKey];
+                    pathInp.oninput = () => { S.drafts[draftKey] = pathInp.value; };
                     row.querySelector(".sm-accept-btn").onclick = async (e) => {
                         const path = row.querySelector(".sm-accept-path").value.trim();
                         e.target.disabled = true;
@@ -567,6 +574,9 @@ registerRenderer("syncmanager", {
         }
 
         function renderView() {
+            // El refresco de fondo no debe borrar el campo que se está editando.
+            const active = document.activeElement;
+            if (root.contains(active) && active.matches("input:not([type=checkbox]), textarea, select")) return;
             if (!S.config || !S.config.api_key) renderConnectForm();
             else if (S.status && !S.status.connected) renderDisconnected();
             else renderConnected();

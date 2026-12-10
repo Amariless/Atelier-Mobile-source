@@ -15,6 +15,8 @@
 // Contrato: todo se expone en window._toolCtx desde main.js; las tools
 // usan ctx.toast()/ctx.confirmDialog()/ctx.showSheet().
 
+import { pushBack } from "./back.js";
+
 const { invoke } = window.__TAURI__.core;
 
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -117,9 +119,11 @@ export function showSheet({ title = "", body = null, actions = [], items = [], o
     document.body.appendChild(backdrop);
 
     let closed = false;
+    const releaseBack = pushBack(() => close(), { global: true });
     function close(viaDrag = false) {
         if (closed) return;
         closed = true;
+        releaseBack();
         draggable?.kill();
         if (REDUCED_MOTION) { backdrop.remove(); onClose?.(); return; }
         const tl = gsap.timeline({ onComplete: () => { backdrop.remove(); onClose?.(); } });
@@ -221,9 +225,11 @@ export function confirmDialog({ title = "", message = "", confirmLabel = "Acepta
         document.body.appendChild(backdrop);
 
         let settled = false;
+        const releaseBack = pushBack(() => finish(false), { global: true });
         function finish(value) {
             if (settled) return;
             settled = true;
+            releaseBack();
             if (REDUCED_MOTION) { backdrop.remove(); resolve(value); return; }
             const tl = gsap.timeline({ onComplete: () => { backdrop.remove(); resolve(value); } });
             tl.to(dialog, { scale: 0.92, opacity: 0, duration: 0.18, ease: "power2.in" }, 0);

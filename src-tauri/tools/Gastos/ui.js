@@ -79,6 +79,7 @@ registerRenderer("gastos", {
             S.editingId = null;
             const inCurrentMonth = S.month === monthStr(new Date());
             S.form = { kind: kind || "expense", amount: "", category: categoriesFor(kind || "expense")[0], note: "", date: inCurrentMonth ? todayStr() : `${S.month}-01` };
+            S.formInitial = JSON.stringify(S.form);
             renderView();
         }
 
@@ -86,6 +87,16 @@ registerRenderer("gastos", {
             S.view = "edit";
             S.editingId = item.id;
             S.form = { kind: item.kind || "expense", amount: String(item.amount), category: item.category, note: item.note, date: item.date };
+            S.formInitial = JSON.stringify(S.form);
+            renderView();
+        }
+
+        async function leaveEdit() {
+            if (JSON.stringify(S.form) !== S.formInitial) {
+                const ok = await ctx.confirmDialog({ title: "Descartar cambios", message: "Lo que escribiste no se guardó.", confirmLabel: "Descartar", cancelLabel: "Seguir editando", danger: true });
+                if (!ok) { renderView(); return; }
+            }
+            S.view = "list";
             renderView();
         }
 
@@ -108,7 +119,8 @@ registerRenderer("gastos", {
 
         async function deleteItem(id, ev) {
             ev.stopPropagation();
-            const ok = await ctx.confirmDialog({ title: "Borrar gasto", message: "¿Borrar este gasto?", confirmLabel: "Borrar", danger: true });
+            const what = S.data.items.find(it => it.id === id)?.kind === "income" ? "ingreso" : "gasto";
+            const ok = await ctx.confirmDialog({ title: `Borrar ${what}`, message: `¿Borrar este ${what}?`, confirmLabel: "Borrar", danger: true });
             if (!ok) return;
             try { await invoke("expenses_delete", { id }); } catch (e) { alert("Error: " + e); return; }
             await loadData();
@@ -328,7 +340,7 @@ registerRenderer("gastos", {
             const saveBtn = el("button", { className: "primary", textContent: "Guardar" });
             saveBtn.onclick = saveForm;
             const cancelBtn = el("button", { textContent: "Cancelar" });
-            cancelBtn.onclick = () => { S.view = "list"; renderView(); };
+            cancelBtn.onclick = leaveEdit;
             actions.append(saveBtn, cancelBtn);
             root.appendChild(actions);
         }
@@ -337,6 +349,7 @@ registerRenderer("gastos", {
             root.innerHTML = "";
             if (S.view === "list") renderList();
             else renderEdit();
+            ctx.syncBack(root, "gastos:edit", S.view === "edit", leaveEdit);
         }
 
         loadData();

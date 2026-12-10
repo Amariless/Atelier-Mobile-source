@@ -47,6 +47,7 @@ window.autoAnimate = autoAnimate;
 // Sistema de componentes interactivos (F2): sheet con drag-to-dismiss,
 // dialog de confirmación/alerta, toasts y haptics. Ver ui-kit.js.
 import { haptic, toast, showSheet, confirmDialog, alertDialog } from "./ui-kit.js";
+import { pushBack, syncBack, clearSynced, setOwnerGetter } from "./back.js";
 
 // Registro explícito de los plugins GSAP cargados al boot (práctica
 // recomendada por GSAP: con builds UMD el auto-registro del plugin existe,
@@ -188,30 +189,12 @@ const PILLAR_INFO = {
 //  cerraba la app de una, sin importar en qué pantalla estuviera el
 //  usuario -- el bug reportado.
 //
-//  Solución: una pila de "handlers" de retroceso in-app. Cada vez que se
-//  entra un nivel más adentro (lista -> herramienta, o una herramienta
-//  entra a una sub-vista propia), se llama pushBack(handler) -- eso
-//  apila el handler Y empuja un estado en el historial del navegador.
-//  goBack() (la flecha en pantalla) NUNCA llama al handler directo: solo
-//  pide history.back(), que WebView.goBack() también dispara -- así hay
-//  un solo camino real de "retroceder" sin importar si lo disparó el
-//  dedo del usuario tocando la flecha o el botón físico del teléfono.
-//  popstate (que dispara en ambos casos) es quien finalmente desapila y
-//  ejecuta el handler.
+//  La pila vive en back.js (la comparten el shell, las herramientas y
+//  ui-kit.js para hojas y diálogos).
 // ════════════════════════════════════════════════════════
-const backStack = [];
-
-function pushBack(handler) {
-    backStack.push(handler);
-    history.pushState({ depth: backStack.length }, "");
-}
-
-function popBack() {
-    const handler = backStack.pop();
-    if (handler) handler();
-}
-
-window.addEventListener("popstate", popBack);
+setOwnerGetter(() => activeTool?.id ?? null);
+let categoryRelease = null;
+let searchRelease = null;
 
 // ════════════════════════════════════════════════════════
 //  HERRAMIENTAS PERSISTENTES — igual que en escritorio: una herramienta
@@ -311,6 +294,9 @@ window._toolCtx = {
     // Lista" propio debe llamar a history.back() en vez de cerrar la
     // sub-vista directo, igual que hace acá el botón de la app-bar.
     pushBack,
+    // Igual que pushBack pero declarativo; con la herramienta oculta (un
+    // refresco de fondo) no apila nada.
+    syncBack: (root, key, open, onBack) => syncBack(key, open && root.getClientRects().length > 0, onBack),
     enableTabSwipe,
     consumePendingToolIntent,
     // F4: share unificado -- registrar el handler de la tool y consumir
@@ -986,6 +972,8 @@ function initHub() {
     hubSearchInput.addEventListener("input", () => {
         const q = hubSearchInput.value.trim();
         if (!q) {
+            searchRelease?.();
+            searchRelease = null;
             hubBento.classList.remove("hidden");
             hubSearchResults.classList.add("hidden");
             return;
@@ -993,6 +981,12 @@ function initHub() {
         hubBento.classList.add("hidden");
         hubSearchResults.classList.remove("hidden");
         renderSearchResults(q);
+        // "Atrás" limpia la búsqueda antes de salir de la app.
+        searchRelease ??= pushBack(() => {
+            searchRelease = null;
+            hubSearchInput.value = "";
+            hubSearchInput.dispatchEvent(new Event("input"));
+        }, { global: true });
     });
 }
 
@@ -1054,6 +1048,8 @@ function showBaseChrome() {
 }
 
 function showHub() {
+    categoryRelease?.();
+    categoryRelease = null;
     currentBase = { view: "hub", pillar: null };
     showBaseChrome();
     hubView.classList.remove("hidden");
@@ -1072,6 +1068,8 @@ function showHub() {
 // desde acá sí empuja.
 function showCategory(pillarKey) {
     currentBase = { view: "category", pillar: pillarKey };
+    // Una sola entrada para "estoy en un pilar": atrás vuelve a Favoritos.
+    categoryRelease ??= pushBack(() => { categoryRelease = null; showHub(); }, { global: true });
     showBaseChrome();
     hubView.classList.add("hidden");
     categoryView.classList.remove("hidden");
@@ -1092,6 +1090,7 @@ function showToolView() {
 
 async function deactivateCurrentTool() {
     if (!activeTool) return;
+    clearSynced();
     if (!activeTool.persistent) {
         const prev = getRenderer(activeTool.input);
         if (prev?.onLeave) prev.onLeave();
@@ -1142,7 +1141,7 @@ async function selectTool(tool, heroBadgeEl = null) {
     setToolAccent(tool.input);
     // Un nivel más adentro que el Hub/categoría -- si el usuario (o el
     // botón físico) aprieta "atrás" ahora, tiene que volver a la base.
-    if (cameFromBase) pushBack(goBackToBase);
+    if (cameFromBase) pushBack(goBackToBase, { global: true });
 
     appBarIcon.innerHTML = window.AlejoIcons ? window.AlejoIcons.toolBadge(tool.input, 32) : "";
     appBarTitle.textContent = tool.name;
