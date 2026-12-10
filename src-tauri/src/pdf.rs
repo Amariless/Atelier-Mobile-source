@@ -443,6 +443,12 @@ pub async fn pdf_rename_file(app: AppHandle, path: String, new_name: String) -> 
     if !crate::storage::has_all_files_access(&app).await? {
         return Err("Falta el permiso \"Acceso a todos los archivos\".".to_string());
     }
+    // NUEVO (auditoría): mismo saneo que book_rename_file -- new_name iba
+    // crudo al puente Kotlin; sin separadores no hay escape del directorio.
+    let new_name = crate::storage::sanitize_filename(&new_name, "");
+    if new_name.is_empty() {
+        return Err("El nombre no puede estar vacío.".to_string());
+    }
     let raw = call_pdf_bridge_rename(&app, &path, &new_name).await?;
     let v: serde_json::Value = serde_json::from_str(&raw).map_err(|e| format!("Respuesta inesperada: {e}"))?;
     if v.get("ok").and_then(|b| b.as_bool()) != Some(true) {

@@ -1,0 +1,6 @@
+{
+  "name": "Enviar a la PC",
+  "description": "Manda textos, links e imágenes a tu PC por la carpeta de Syncthing",
+  "input": "enviar",
+  "persistent": false
+}

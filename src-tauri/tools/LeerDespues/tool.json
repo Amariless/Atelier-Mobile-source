@@ -1,0 +1,6 @@
+{
+  "name": "Leer después",
+  "description": "Guarda los enlaces que compartís en una cola, agrupados por app o sitio",
+  "input": "leerdespues",
+  "persistent": false
+}

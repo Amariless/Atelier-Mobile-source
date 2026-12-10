@@ -1,15 +1,17 @@
 {
   "_readme": "Cambia los números para reordenar. La carpeta 'Settings' siempre aparece última sin importar su número. Deja gaps entre números (10, 20, 30...) para insertar herramientas nuevas sin renumerar todo.",
   "_always_last": "Settings",
-
-  "SyncManager":     10,
+  "SyncManager": 10,
   "DescargarMusica": 20,
-  "Reloj":           30,
-  "IdeasRapidas":    40,
-  "Gastos":          50,
-  "PaletaColores":   60,
+  "Reloj": 30,
+  "IdeasRapidas": 40,
+  "Gastos": 50,
+  "PaletaColores": 60,
   "CreadorTexturas": 70,
   "GeneradorEscenas": 80,
-  "LectorDocs":      90,
-  "Settings":        999
+  "LectorDocs": 90,
+  "Settings": 999,
+  "Enviar": 15,
+  "LeerDespues": 45,
+  "EscaneroDocs": 55
 }

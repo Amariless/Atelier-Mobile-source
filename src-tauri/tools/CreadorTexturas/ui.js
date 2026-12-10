@@ -124,6 +124,12 @@ registerRenderer("creadortexturas", {
             renameDialog: null,   // collection
             activeCollection: null,
             activeImages: [],
+
+            // F5 (preview 3D PBR): montaje del visor WebGL three.js.
+            showPreview3d: false,
+            preview3d: null,      // { geometry, renderer, scene, ... } vivo mientras está abierto
+            preview3dLoading: false,
+            preview3dGeometry: "plano", // preferencia: plano|cubo|esfera|toro
         };
 
         function clampIdx(v, max) { return v < 0 ? 0 : v >= max ? max - 1 : v; }
@@ -275,10 +281,18 @@ registerRenderer("creadortexturas", {
                 return;
             }
             if (S.view === "result" && !S.savedThisResult) {
-                if (!confirm("Si salís ahora se va a borrar la foto actual, ¿confirmás?")) {
-                    ctx.pushBack(backFromCropOrResult); // el usuario se arrepintió -- reponer el nivel de "atrás"
-                    return;
-                }
+                ctx.confirmDialog({
+                    title: "Salir del resultado",
+                    message: "Si salís ahora se va a borrar la foto actual, ¿confirmás?",
+                    confirmLabel: "Salir",
+                    danger: true,
+                }).then((ok) => {
+                    if (!ok) { ctx.pushBack(backFromCropOrResult); return; } // el usuario se arrepintió -- reponer el nivel de "atrás"
+                    discardOriginal();
+                    S.view = "pick";
+                    renderView();
+                });
+                return;
             }
             discardOriginal();
             S.view = "pick";
@@ -637,7 +651,13 @@ registerRenderer("creadortexturas", {
 
         async function deleteCollection(c) {
             S.collectionMenu = null;
-            if (!confirm(`¿Borrar la colección "${c.name}"? Se borran también todas sus imágenes guardadas.`)) return;
+            const ok = await ctx.confirmDialog({
+                title: "Borrar colección",
+                message: `¿Borrar la colección "${c.name}"? Se borran también todas sus imágenes guardadas.`,
+                confirmLabel: "Borrar",
+                danger: true,
+            });
+            if (!ok) return;
             try { await invoke("collections_delete", { id: c.id }); } catch (e) { alert("Error: " + e); return; }
             await loadCollections();
             renderView();
@@ -666,7 +686,8 @@ registerRenderer("creadortexturas", {
         }
 
         async function removeActiveImage(name) {
-            if (!confirm(`¿Borrar "${name}"?`)) return;
+            const ok = await ctx.confirmDialog({ message: `¿Borrar "${name}"?`, confirmLabel: "Borrar", danger: true });
+            if (!ok) return;
             try {
                 await invoke("collections_remove_image", { id: S.activeCollection.id, filename: name });
                 S.activeImages = S.activeImages.filter(i => i.name !== name);
@@ -891,6 +912,43 @@ registerRenderer("creadortexturas", {
             MAPS.forEach(m => grid.appendChild(renderResultCard(m)));
             root.appendChild(grid);
 
+            // ── F5: preview 3D PBR (plano/cubo/esfera/toro) ──────────────
+            const previewWrap = el("div", { className: "tx-preview3d" });
+            const previewBtn = el("button", { textContent: S.showPreview3d ? "Ocultar vista 3D" : "Ver en 3D" });
+            previewBtn.onclick = () => {
+                if (S.showPreview3d) teardownPreview3d();
+                S.showPreview3d = !S.showPreview3d;
+                renderView();
+            };
+            previewWrap.appendChild(previewBtn);
+            if (S.showPreview3d) {
+                const GEOMS = [["plano", "Plano (tileado)"], ["cubo", "Cubo"], ["esfera", "Esfera"], ["toro", "Toro"]];
+                const chips = el("div", { className: "esc-chips" });
+                GEOMS.forEach(([key, label]) => {
+                    const chip = el("button", {
+                        className: "ui-chip" + (S.preview3dGeometry === key ? " ui-chip--active" : ""),
+                        textContent: label,
+                    });
+                    chip.onclick = () => { S.preview3dGeometry = key; renderView(); };
+                    chips.appendChild(chip);
+                });
+                previewWrap.appendChild(chips);
+
+                const canvasHost = el("div", { className: "tx-preview3d-host" });
+                if (S.preview3dLoading) {
+                    canvasHost.appendChild(el("div", { className: "ui-empty", textContent: "Cargando visor 3D..." }));
+                } else {
+                    const canvas = el("canvas", { className: "tx-preview3d-canvas" });
+                    canvasHost.appendChild(canvas);
+                    // El visor se monta on-demand: el canvas ya tiene que
+                    // estar en el DOM para que three pueda tomar su contexto.
+                    setTimeout(() => mountPreview3d(canvas), 0);
+                }
+                previewWrap.appendChild(canvasHost);
+                previewWrap.appendChild(el("p", { className: "tx-hint", textContent: "Arrastrá para rotar, pellizcá para zoom. Luz de estudio con órbita." }));
+            }
+            root.appendChild(previewWrap);
+
             root.appendChild(el("p", { className: "tx-hint", textContent: "Tocá un mapa para marcarlo/desmarcarlo -- Albedo siempre se guarda. Roughness y Oclusión son estimaciones a partir del contraste/relieve local, no mediciones reales." }));
 
             const saveBar = el("div", { className: "tx-save-bar" });
@@ -1032,6 +1090,134 @@ registerRenderer("creadortexturas", {
         // ══════════════════════════════════════════════════════════════
         //  DISPATCH
         // ══════════════════════════════════════════════════════════════
+        // ══════════════════════════════════════════════════════════════
+        //  F5 — PREVIEW 3D PBR (three.js, vendor lazy)
+        // ══════════════════════════════════════════════════════════════
+        const PREVIEW_GEOMS = {
+            plano:  { make: (T) => new T.PlaneGeometry(2.4, 2.4), repeat: 3 },
+            cubo:   { make: (T) => new T.BoxGeometry(1.8, 1.8, 1.8), repeat: 1 },
+            esfera: { make: (T) => new T.SphereGeometry(1.4, 64, 64), repeat: 1 },
+            toro:   { make: (T) => new T.TorusGeometry(1.1, 0.42, 40, 80), repeat: 1 },
+        };
+
+        function disposeObject3d(obj) {
+            if (!obj) return;
+            obj.traverse?.(o => {
+                if (o.geometry) o.geometry.dispose();
+                if (o.material) {
+                    const mats = Array.isArray(o.material) ? o.material : [o.material];
+                    mats.forEach(m => {
+                        for (const k of Object.keys(m)) {
+                            const v = m[k];
+                            if (v && v.isTexture) v.dispose();
+                        }
+                        m.dispose();
+                    });
+                }
+            });
+        }
+
+        function teardownPreview3d() {
+            const p = S.preview3d;
+            if (!p) return;
+            if (p.rafId) cancelAnimationFrame(p.rafId);
+            if (p.controls) p.controls.dispose();
+            disposeObject3d(p.scene);
+            if (p.renderer) { p.renderer.dispose(); try { p.renderer.forceContextLoss(); } catch (e) {} }
+            S.preview3d = null;
+        }
+
+        function buildPreviewMesh(T, key) {
+            const g = PREVIEW_GEOMS[key] || PREVIEW_GEOMS.plano;
+            const geo = g.make(T);
+            const mat = new T.MeshStandardMaterial({ metalness: 0, roughness: 1.0 });
+            const makeTex = (canvas, srgb) => {
+                const t = new T.CanvasTexture(canvas);
+                t.wrapS = t.wrapT = T.RepeatWrapping;
+                t.repeat.set(g.repeat, g.repeat);
+                t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
+                t.needsUpdate = true;
+                return t;
+            };
+            if (S.albedoCanvas) mat.map = makeTex(S.albedoCanvas, true);
+            if (S.normalCanvas) mat.normalMap = makeTex(S.normalCanvas, false);
+            if (S.roughnessCanvas) mat.roughnessMap = makeTex(S.roughnessCanvas, false);
+            if (S.aoCanvas) mat.aoMap = makeTex(S.aoCanvas, false);
+            if (S.heightCanvas) {
+                // Altura como bump (barato y estable; sin displacement
+                // geometry). Es una estimación, no una medición real.
+                mat.bumpMap = makeTex(S.heightCanvas, false);
+                mat.bumpScale = 0.05;
+            }
+            mat.needsUpdate = true;
+            return new T.Mesh(geo, mat);
+        }
+
+        async function mountPreview3d(canvas) {
+            if (!S.showPreview3d) return;
+            if (S.preview3d?.canvas === canvas) return;
+            teardownPreview3d();
+            S.preview3dLoading = true;
+            try {
+                const T = await ctx.loadVendor("three");
+                const orbitMod = await import("/vendor/three/addons/OrbitControls.js");
+                const OrbitControls = orbitMod.OrbitControls;
+                S.preview3dLoading = false;
+
+                const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+                const scene = new T.Scene();
+                scene.background = new T.Color(0x141414);
+
+                const camera = new T.PerspectiveCamera(45, 1, 0.1, 100);
+                camera.position.set(2.6, 2.1, 3.4);
+
+                scene.add(new T.AmbientLight(0xffffff, 0.5));
+                const keyLight = new T.DirectionalLight(0xffffff, 2.0);
+                keyLight.position.set(3, 5, 4);
+                scene.add(keyLight);
+                const fill = new T.DirectionalLight(0xffffff, 0.7);
+                fill.position.set(-3, 1, -2);
+                scene.add(fill);
+
+                const geoKey = S.preview3dGeometry || "plano";
+                const mesh = buildPreviewMesh(T, geoKey);
+                scene.add(mesh);
+
+                const controls = new OrbitControls(camera, renderer.domElement);
+                controls.enableDamping = true;
+                controls.dampingFactor = 0.08;
+                controls.minDistance = 1.2;
+                controls.maxDistance = 8;
+                controls.autoRotate = true;
+                controls.autoRotateSpeed = 0.8;
+
+                function fitCanvas() {
+                    const host = canvas.parentElement;
+                    if (!host) return;
+                    const w = host.clientWidth || 300;
+                    const h = Math.round(w * 0.72);
+                    renderer.setSize(w, h, false);
+                    camera.aspect = w / h;
+                    camera.updateProjectionMatrix();
+                }
+                fitCanvas();
+
+                const p = { canvas, T, geometry: geoKey, renderer, scene, camera, controls, mesh, rafId: 0 };
+                S.preview3d = p;
+                function loop() {
+                    p.rafId = requestAnimationFrame(loop);
+                    controls.update();
+                    renderer.render(scene, camera);
+                }
+                loop();
+            } catch (e) {
+                S.preview3dLoading = false;
+                console.warn("Preview 3D no disponible:", e);
+            }
+        }
+
         function renderView() {
             root.innerHTML = "";
 
@@ -1095,5 +1281,8 @@ registerRenderer("creadortexturas", {
     onLeave() {
         if (S?.original?.url?.startsWith("blob:")) URL.revokeObjectURL(S.original.url);
         if (visibilityHandler) { document.removeEventListener("visibilitychange", visibilityHandler); visibilityHandler = null; }
+        // F5: el render loop de three.js no debe seguir corriendo (ni el
+        // contexto WebGL quedar vivo) con la herramienta oculta.
+        if (S) teardownPreview3d();
     },
 });

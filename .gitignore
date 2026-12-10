@@ -30,3 +30,9 @@ dist-ssr
 # desde la sesión de IA, no estos scripts locales.
 release.ps1
 upload.ps1
+
+# Herramientas de la sesión de IA / análisis -- no son parte del proyecto.
+# graphify-out: grafo de dependencias generado por el plugin graphify de
+# Claude Code (ver scripts/ y MEMORY.md) -- regenerable, no versionar.
+graphify-out/
+.zcode/

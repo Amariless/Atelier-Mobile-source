@@ -46,14 +46,23 @@ let pendingPdfUriFromDeepLink = null;
 // insertarlo: se remueven los tags peligrosos enteros, todos los
 // atributos "on*" (onerror, onclick, ...) de cualquier tag, y cualquier
 // href/src que arranque con "javascript:".
+//
+// NUEVO (auditoría #2 -- bypass mXSS por <noscript>): faltaba quitar
+// <noscript>. DOMParser (sin scripting) parsea su contenido como markup
+// normal, pero al re-serializar con doc.body.innerHTML un atributo tipo
+// title="</noscript><img src=x onerror=...>" sale con los < sin escapar
+// (el serializador HTML solo escapa &, nbsp y ") -- y al asignar ESE
+// string vía innerHTML al documento VIVO (con scripting), el </noscript>
+// cierra el elemento de verdad y el <img onerror> se convierte en nodo
+// real. Es el mismo vector que cubre NOSCRIPT_RE del lado Rust (epub.rs).
 function sanitizeChapterHtml(html) {
     const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
-    doc.querySelectorAll("script, iframe, object, embed, link, meta, base, form").forEach(node => node.remove());
+    doc.querySelectorAll("script, noscript, iframe, object, embed, link, meta, base, form").forEach(node => node.remove());
     doc.querySelectorAll("*").forEach(node => {
         for (const attr of Array.from(node.attributes)) {
             const name = attr.name.toLowerCase();
             const value = attr.value.trim().toLowerCase();
-            if (name.startsWith("on") || ((name === "href" || name === "src") && value.startsWith("javascript:"))) {
+            if (name.startsWith("on") || ((name === "href" || name === "src" || name === "xlink:href") && value.startsWith("javascript:"))) {
                 node.removeAttribute(attr.name);
             }
         }
@@ -211,7 +220,13 @@ registerRenderer("lectordocs", {
 
         async function deleteFile(format, file) {
             closeFileMenu();
-            if (!confirm(`¿Borrar "${file.name}"? Esta acción no se puede deshacer.`)) return;
+            const ok = await ctx.confirmDialog({
+                title: "Borrar archivo",
+                message: `¿Borrar "${file.name}"? Esta acción no se puede deshacer.`,
+                confirmLabel: "Borrar",
+                danger: true,
+            });
+            if (!ok) return;
             try {
                 await invoke(format === "pdf" ? "pdf_delete_file" : "book_delete_file", { path: file.path });
             } catch (e) { alert("No se pudo borrar: " + e); return; }
@@ -845,13 +860,36 @@ registerRenderer("lectordocs", {
                 if (contentEl) {
                     const section = el("section", { className: "ld-book-chapter" });
                     section.dataset.chapter = String(index);
+                    // Los anchors del capítulo se interceptan (ver el
+                    // delegado en setupBookObserver): un href relativo que
+                    // saliera del shell navegaba el WebView entero fuera
+                    // de la app.
                     section.innerHTML = sanitizeChapterHtml(res.html);
                     contentEl.appendChild(section);
                     r.sectionEls[index] = section;
                     if (r.observer) r.observer.observe(section);
                 }
                 r.appendedUpTo = index;
-            } catch (e) { /* si falla, simplemente no se agrega más -- el usuario sigue leyendo lo ya cargado */ }
+            } catch (e) {
+                // NUEVO (auditoría): antes un capítulo que fallaba dejaba
+                // appendedUpTo quieto y cada scroll cerca del final
+                // re-lanzaba el MISMO invoke para siempre (re-leyendo el
+                // zip entero), silenciando el resto del libro sin ningún
+                // mensaje. Un capítulo corrupto es un fallo determinista
+                // (misma lectura, mismo error): se avanza PAST él con una
+                // marca visible, y los siguientes capítulos sí cargan.
+                if (S.reader === r) {
+                    r.appendedUpTo = index;
+                    const contentEl = root.querySelector(".ld-book-content");
+                    if (contentEl) {
+                        const errSection = el("section", { className: "ld-book-chapter" });
+                        errSection.dataset.chapter = String(index);
+                        const p = el("p", { className: "ld-chapter-error", textContent: "(Este capítulo no se pudo mostrar — el archivo puede estar dañado.)" });
+                        errSection.appendChild(p);
+                        contentEl.appendChild(errSection);
+                    }
+                }
+            }
             r.loadingNext = false;
         }
 
@@ -878,6 +916,26 @@ registerRenderer("lectordocs", {
             scrollEl.addEventListener("scroll", () => {
                 const nearEnd = scrollEl.scrollTop + scrollEl.clientHeight > scrollEl.scrollHeight - 600;
                 if (nearEnd && !r.loadingNext) appendChapter(r.appendedUpTo + 1, false);
+            });
+
+            // NUEVO (auditoría): los <a> del EPUB quedaban vivos sin
+            // interceptar -- un toque navegaba el WebView entero a una ruta
+            // relativa fuera del shell (app en blanco). Se intercepta por
+            // delegación en el contenedor de capítulos: links externos
+            // http(s) van al opener del sistema (con fallback silencioso si
+            // el permiso no alcanza) y los internos NO navegan (mapearlos a
+            // capítulo/nota al pie es parte del backlog del Lector).
+            scrollEl.addEventListener("click", (e) => {
+                const a = e.target.closest && e.target.closest("a[href]");
+                if (!a) return;
+                const href = a.getAttribute("href") || "";
+                e.preventDefault();
+                if (/^https?:\/\//i.test(href)) {
+                    try {
+                        const opener = window.__TAURI__ && window.__TAURI__.opener;
+                        if (opener && opener.openUrl) opener.openUrl(href);
+                    } catch (err) { /* sin opener disponible: no navegamos, punto */ }
+                }
             });
         }
 

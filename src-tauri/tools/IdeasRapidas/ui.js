@@ -31,6 +31,7 @@ registerRenderer("ideasrapidas", {
             newCatColor: CATEGORY_COLORS[0],
             catError: "",
             draw: null, // { targetIndex, insertNew, dataUrl } mientras S.view === "draw"
+            editingSnapshot: "", // firma de editingBlocks al abrir, para detectar cambios sin guardar
         };
 
         function fmtDate(ms) {
@@ -67,7 +68,15 @@ registerRenderer("ideasrapidas", {
             S.editingBlocks = [{ type: "text", value: "" }];
             S.editingCategoryId = S.activeCategory;
             S.insertAt = null;
+            S.editingSnapshot = blocksSignature();
             renderView();
+            // NUEVO (auditoría -- hallazgo GRAVE): esta tool nunca llamaba
+            // ctx.pushBack() pese a tener sub-vistas propias (ver main.js,
+            // pila de "atrás") -- el botón físico/gesto de Android
+            // disparaba goBackToBase() directo y el borrador en edición se
+            // perdía SIN AVISO. Ahora cada nivel apila su propio handler
+            // (con confirmación si hay cambios sin guardar).
+            ctx.pushBack(exitEdit);
         }
 
         function openEdit(note) {
@@ -76,15 +85,89 @@ registerRenderer("ideasrapidas", {
             S.editingBlocks = (note.blocks && note.blocks.length) ? note.blocks.map(b => ({ ...b })) : [{ type: "text", value: "" }];
             S.editingCategoryId = note.categoryId || null;
             S.insertAt = null;
+            S.editingSnapshot = blocksSignature();
             renderView();
+            ctx.pushBack(exitEdit);
         }
 
         function hasContent() {
             return S.editingBlocks.some(b => (b.type === "text" && b.value.trim()) || b.type === "drawing");
         }
 
+        // Firma de lo "realmente" editable (texto vacío de relleno no
+        // cuenta) -- usada para saber si hay cambios sin guardar al salir.
+        function blocksSignature() {
+            return JSON.stringify(S.editingBlocks.filter(b => b.type === "drawing" || (b.value || "").trim() !== ""));
+        }
+
+        // Handler de "atrás" desde la vista de edición. Solo pregunta si el
+        // usuario tocó algo de verdad (comparación contra el snapshot al
+        // abrir); si cancela, se vuelve a apilar el handler (mismo patrón
+        // de re-push que usa CreadorTexturas para sus confirmaciones).
+        function exitEdit() {
+            if (!root.isConnected) return; // el render de esta instancia ya se fue (handler huérfano)
+            if (S.view !== "edit") return; // ya salió (guardado) -- nada que hacer
+            if (blocksSignature() !== S.editingSnapshot) {
+                ctx.confirmDialog({
+                    title: "Descartar cambios",
+                    message: "¿Descartar los cambios de esta idea?",
+                    confirmLabel: "Descartar",
+                    danger: true,
+                }).then((ok) => {
+                    if (!ok) { ctx.pushBack(exitEdit); return; }
+                    S.view = "list";
+                    S.editingId = null;
+                    S.editingBlocks = [];
+                    renderView();
+                });
+                return;
+            }
+            S.view = "list";
+            S.editingId = null;
+            S.editingBlocks = [];
+            renderView();
+        }
+
+        // Mismo patrón para el lienzo de dibujo (nivel más profundo).
+        function enterDraw(draw) {
+            S.draw = draw;
+            S.view = "draw";
+            renderView();
+            ctx.pushBack(exitDraw);
+        }
+
+        function exitDraw() {
+            if (!root.isConnected) return;
+            if (S.view !== "draw") return; // ya salió ("Usar este dibujo")
+            ctx.confirmDialog({
+                title: "Descartar dibujo",
+                message: "¿Descartar este dibujo?",
+                confirmLabel: "Descartar",
+                danger: true,
+            }).then((ok) => {
+                if (!ok) { ctx.pushBack(exitDraw); return; }
+                S.draw = null;
+                S.view = "edit";
+                renderView();
+            });
+        }
+
+        // Y para la vista de categorías, que también es una sub-vista.
+        function enterCategories() {
+            S.view = "categories";
+            renderView();
+            ctx.pushBack(exitCategories);
+        }
+
+        function exitCategories() {
+            if (!root.isConnected) return;
+            if (S.view !== "categories") return;
+            S.view = "list";
+            renderView();
+        }
+
         async function saveNote() {
-            if (!hasContent()) { S.view = "list"; renderView(); return; }
+            if (!hasContent()) { S.view = "list"; renderView(); history.back(); return; }
             // Bloques de texto vacíos entre dibujos no aportan nada -- se
             // sacan antes de guardar (pero se conserva al menos uno si todo
             // termina vacío, para no perder el orden si el usuario vuelve a
@@ -94,12 +177,17 @@ registerRenderer("ideasrapidas", {
                 await invoke("notes_save", { id: S.editingId, blocks, categoryId: S.editingCategoryId });
             } catch (e) { alert("Error: " + e); return; }
             S.view = "list";
+            // Desapila el handler de exitEdit de la pila de "atrás" -- ya
+            // no aplica (S.view !== "edit" lo hace no-op si llegara a
+            // dispararse, pero lo correcto es sacarlo).
+            history.back();
             await loadAll();
         }
 
         async function deleteNote(id, ev) {
             ev.stopPropagation();
-            if (!confirm("¿Borrar esta idea?")) return;
+            const ok = await ctx.confirmDialog({ title: "Borrar idea", message: "¿Borrar esta idea?", confirmLabel: "Borrar", danger: true });
+            if (!ok) return;
             try { await invoke("notes_delete", { id }); } catch (e) { alert("Error: " + e); return; }
             await loadAll();
         }
@@ -117,7 +205,13 @@ registerRenderer("ideasrapidas", {
         }
 
         async function deleteCategory(id) {
-            if (!confirm("¿Borrar esta categoría? Las ideas que la tenían quedan sin categoría.")) return;
+            const ok = await ctx.confirmDialog({
+                title: "Borrar categoría",
+                message: "¿Borrar esta categoría? Las ideas que la tenían quedan sin categoría.",
+                confirmLabel: "Borrar",
+                danger: true,
+            });
+            if (!ok) return;
             try { await invoke("notes_categories_delete", { id }); } catch (e) { alert("Error: " + e); return; }
             if (S.activeCategory === id) S.activeCategory = null;
             await loadAll();
@@ -145,7 +239,7 @@ registerRenderer("ideasrapidas", {
                 wrap.appendChild(chip);
             });
             const addChip = el("button", { className: "nt-chip nt-chip--add", textContent: "+ Categoría" });
-            addChip.onclick = () => { S.view = "categories"; renderView(); };
+            addChip.onclick = () => { enterCategories(); };
             wrap.appendChild(addChip);
             return wrap;
         }
@@ -191,7 +285,7 @@ registerRenderer("ideasrapidas", {
             root.appendChild(form);
 
             const backBtn = el("button", { className: "nt-back-btn", textContent: "Volver a las ideas" });
-            backBtn.onclick = () => { S.view = "list"; renderView(); };
+            backBtn.onclick = () => history.back();
             root.appendChild(backBtn);
         }
 
@@ -257,9 +351,7 @@ registerRenderer("ideasrapidas", {
                 };
                 const drawBtn = el("button", { textContent: "Dibujo" });
                 drawBtn.onclick = () => {
-                    S.draw = { targetIndex: index, insertNew: true, dataUrl: null };
-                    S.view = "draw";
-                    renderView();
+                    enterDraw({ targetIndex: index, insertNew: true, dataUrl: null });
                 };
                 const cancelBtn = el("button", { className: "nt-inserter-cancel", innerHTML: window.AlejoIcons.glyph("close", 14) });
                 cancelBtn.onclick = () => { S.insertAt = null; renderView(); };
@@ -297,9 +389,7 @@ registerRenderer("ideasrapidas", {
                     const actions = el("div", { className: "nt-block-drawing-actions" });
                     const editBtn = el("button", { textContent: "Editar dibujo" });
                     editBtn.onclick = () => {
-                        S.draw = { targetIndex: i, insertNew: false, dataUrl: block.dataUrl };
-                        S.view = "draw";
-                        renderView();
+                        enterDraw({ targetIndex: i, insertNew: false, dataUrl: block.dataUrl });
                     };
                     const rmBtn = el("button", { className: "nt-block-remove", innerHTML: window.AlejoIcons.glyph("trash", 16) });
                     rmBtn.onclick = () => { S.editingBlocks.splice(i, 1); renderView(); };
@@ -315,7 +405,11 @@ registerRenderer("ideasrapidas", {
             const saveBtn = el("button", { className: "primary", textContent: "Guardar" });
             saveBtn.onclick = saveNote;
             const cancelBtn = el("button", { textContent: "Cancelar" });
-            cancelBtn.onclick = () => { S.view = "list"; renderView(); };
+            // Un solo camino real de "retroceder" (mismo criterio que
+            // main.js): el botón NO cierra la vista directo, pide
+            // history.back() y exitEdit() -- que confirma si hay cambios
+            // sin guardar -- es quien la cierra.
+            cancelBtn.onclick = () => history.back();
             actions.append(saveBtn, cancelBtn);
             root.appendChild(actions);
         }
@@ -324,7 +418,7 @@ registerRenderer("ideasrapidas", {
         function renderDraw() {
             const CANVAS_W = 640, CANVAS_H = 420;
             const DRAW_COLORS = ["#111111", "#ef4444", "#3b82f6", "#22c55e", "#f59e0b", "#ffffff"];
-            const drawState = { color: DRAW_COLORS[0], size: 6, strokes: [], currentStroke: null };
+            const drawState = { color: DRAW_COLORS[0], size: 6, strokes: [], currentStroke: null, baseImage: null };
 
             const wrap = el("div", { className: "nt-draw" });
             const canvas = el("canvas", { className: "nt-draw-canvas", width: CANVAS_W, height: CANVAS_H });
@@ -335,6 +429,16 @@ registerRenderer("ideasrapidas", {
             function redraw() {
                 ctx.fillStyle = "#ffffff";
                 ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+                // NUEVO (auditoría -- hallazgo GRAVE, "editar un dibujo lo
+                // borra al primer trazo"): el dibujo original se pintaba UNA
+                // sola vez al cargar la imagen, pero redraw() -- que corre en
+                // CADA pointermove -- repintaba fondo blanco + solo los
+                // trazos NUEVOS: el original desaparecía al primer toque y
+                // ni "Deshacer trazo" lo recuperaba, así que guardar pisaba
+                // el dibujo anterior con uno vacío. Ahora la imagen original
+                // vive en drawState.baseImage y redraw() la repinta primero,
+                // debajo de los trazos nuevos.
+                if (drawState.baseImage) ctx.drawImage(drawState.baseImage, 0, 0, CANVAS_W, CANVAS_H);
                 for (const stroke of drawState.strokes) {
                     if (stroke.points.length < 2) continue;
                     ctx.strokeStyle = stroke.color;
@@ -350,7 +454,10 @@ registerRenderer("ideasrapidas", {
 
             if (S.draw.dataUrl) {
                 const img = new Image();
-                img.onload = () => { ctx.drawImage(img, 0, 0, CANVAS_W, CANVAS_H); };
+                img.onload = () => {
+                    drawState.baseImage = img;
+                    redraw();
+                };
                 img.src = S.draw.dataUrl;
             }
 
@@ -419,9 +526,12 @@ registerRenderer("ideasrapidas", {
                 S.draw = null;
                 S.view = "edit";
                 renderView();
+                // Desapila exitDraw (ya no aplica: S.view !== "draw").
+                history.back();
             };
             const cancelBtn = el("button", { textContent: "Cancelar" });
-            cancelBtn.onclick = () => { S.draw = null; S.view = "edit"; renderView(); };
+            // history.back() -> exitDraw() confirma el descarte.
+            cancelBtn.onclick = () => history.back();
             finalActions.append(saveBtn, cancelBtn);
             wrap.appendChild(finalActions);
 

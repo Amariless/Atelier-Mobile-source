@@ -32,6 +32,25 @@
 // consuma.
 let pendingShareUrlFromDeepLink = null;
 
+// NUEVO (F4 -- share unificado): antes esto era un checkDeepLink() propio
+// que leía dl_take_pending_share_text -- ahora la cola la maneja el shell
+// (share_take_pending_all + el selector global de main.js) y esta tool se
+// registra como UN handler más: si lo compartido trae una URL, se ofrece
+// "Descargar música"; al elegirlo, la URL queda precargada y el shell abre
+// esta tool (ver el `tool:` del handler y el consumo de
+// pendingShareUrlFromDeepLink en render()).
+ctx.registerShareHandler({
+    id: "descargarmusica",
+    label: "Descargar música",
+    icon: "music",
+    tool: "descargarmusica",
+    match: (items) => items.some(i => /\bhttps?:\/\//i.test(i.text || "")),
+    onItems: (items) => {
+        const withUrl = items.find(i => /\bhttps?:\/\//i.test(i.text || ""));
+        if (withUrl) pendingShareUrlFromDeepLink = withUrl.text;
+    },
+});
+
 registerRenderer("descargarmusica", {
     render(tool, area) {
         const root = el("div", { className: "dl-root" });
@@ -262,7 +281,13 @@ registerRenderer("descargarmusica", {
 
         async function deleteDownload(file) {
             closeFileMenu();
-            if (!confirm(`¿Borrar "${file.name}"? Esta acción no se puede deshacer.`)) return;
+            const ok = await ctx.confirmDialog({
+                title: "Borrar descarga",
+                message: `¿Borrar "${file.name}"? Esta acción no se puede deshacer.`,
+                confirmLabel: "Borrar",
+                danger: true,
+            });
+            if (!ok) return;
             try { await invoke("dl_delete_file", { path: file.path }); }
             catch (e) { alert("No se pudo borrar: " + e); return; }
             if (S.playingPath === file.path) S.playingPath = null;
@@ -584,19 +609,6 @@ registerRenderer("descargarmusica", {
     },
     onOutput() {},
     onDone() {},
-    // NUEVO (compartir a la app, estilo Snaptube): mismo mecanismo genérico
-    // que ya usa LectorDocs para "Abrir con..." -- checkDeepLinks() en
-    // main.js llama a esto por cada tool al arrancar (o al retomar la app);
-    // si hay texto pendiente de un ACTION_SEND, se guarda y se devuelve
-    // true para que main.js abra esta herramienta directo.
-    async checkDeepLink() {
-        try {
-            const url = await invoke("dl_take_pending_share_text");
-            if (url) {
-                pendingShareUrlFromDeepLink = url;
-                return true;
-            }
-        } catch (e) { /* no-op -- no es Android, o nada pendiente */ }
-        return false;
-    },
+    // (F4) El share entrante ya no se lee acá: la cola la consume el
+    // shell y esta tool participa vía registerShareHandler, arriba.
 });

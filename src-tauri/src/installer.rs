@@ -41,6 +41,51 @@ pub async fn install_apk(app: &tauri::AppHandle, path: &str) -> Result<(), Strin
             let handle = webview.jni_handle();
             handle.exec(move |env, activity, _webview| {
                 let result = (|| -> Result<(), String> {
+                    // NUEVO (auditoría -- hallazgo MEDIO): sin este chequeo,
+                    // en la primera actualización el usuario caía sin guía
+                    // al flujo del instalador del sistema (o fallaba según
+                    // OEM). Si falta el permiso "Instalar apps desconocidas",
+                    // se abre DIRECTAMENTE su pantalla de Ajustes y se
+                    // devuelve un error claro para que reintente después de
+                    // concederlo. (canRequestPackageInstalls existe desde
+                    // API 26; minSdk es 24, así que se pregunta SDK_INT
+                    // primero por estática del framework.)
+                    let sdk_int = env
+                        .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")
+                        .and_then(|v| v.i())
+                        .unwrap_or(0);
+                    if sdk_int >= 26 {
+                        let can_install = env
+                            .call_method(activity, "canRequestPackageInstalls", "()Z", &[])
+                            .and_then(|v| v.z())
+                            .unwrap_or(false);
+                        if !can_install {
+                            let package_name_obj = env
+                                .call_method(activity, "getPackageName", "()Ljava/lang/String;", &[])
+                                .and_then(|v| v.l())
+                                .map_err(|e| format!("No se pudo leer el package name: {e}"))?;
+                            let uri_string = env.new_string(format!(
+                                "package:{}",
+                                env.get_string(&JString::from(package_name_obj))
+                                    .map_err(|e| e.to_string())?
+                                    .to_string_lossy()
+                            )).map_err(|e| e.to_string())?;
+                            let uri = env
+                                .call_static_method("android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;", &[JValue::Object(&uri_string.into())])
+                                .and_then(|v| v.l())
+                                .map_err(|e| format!("No se pudo armar la URI del paquete: {e}"))?;
+                            let action = env.new_string("android.settings.MANAGE_UNKNOWN_APP_SOURCES").map_err(|e| e.to_string())?;
+                            let settings_intent = env
+                                .new_object("android/content/Intent", "(Ljava/lang/String;Landroid/net/Uri;)V", &[JValue::Object(&action.into()), JValue::Object(&uri)])
+                                .map_err(|e| e.to_string())?;
+                            env.call_method(&settings_intent, "addFlags", "(I)Landroid/content/Intent;", &[JValue::Int(0x10000000)])
+                                .map_err(|e| e.to_string())?;
+                            env.call_method(activity, "startActivity", "(Landroid/content/Intent;)V", &[JValue::Object(&settings_intent)])
+                                .map_err(|e| format!("No se pudo abrir Ajustes: {e}"))?;
+                            return Err("Falta el permiso \"Instalar apps desconocidas\" para Alejo Tools -- concedelo en la pantalla que se abrió y volvé a tocar Actualizar.".to_string());
+                        }
+                    }
+
                     let package_name_obj = env
                         .call_method(activity, "getPackageName", "()Ljava/lang/String;", &[])
                         .and_then(|v| v.l())

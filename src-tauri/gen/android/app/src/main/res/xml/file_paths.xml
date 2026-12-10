@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- ACHICADO (auditoría de seguridad): antes acá había un
+     <external-path path="." /> que exponía por el FileProvider la RAÍZ
+     COMPLETA del storage externo. Nadie lo usa: los dos únicos call-sites
+     de getUriForFile son (1) las capturas de cámara en cache/camera_capture
+     (MainActivity.launchCameraCapture / MacroCameraActivity) y (2) el .apk
+     descargado por update.rs en la raíz del cache privado. El provider no
+     es exported y solo comparte URIs con FLAG_GRANT_READ, pero el alcance
+     queda limitado a lo que de verdad se comparte. -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-  <external-path name="my_images" path="." />
-  <cache-path name="my_cache_images" path="." />
+  <cache-path name="camera_capture" path="camera_capture/" />
+  <cache-path name="cache_root" path="." />
 </paths>

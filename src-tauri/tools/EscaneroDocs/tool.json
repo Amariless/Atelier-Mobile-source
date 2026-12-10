@@ -1,0 +1,6 @@
+{
+  "name": "Escáner de Documentos",
+  "description": "Escanea documentos con varias páginas, enderezadas y limpias, y exporta a PDF",
+  "input": "escanerodocs",
+  "persistent": false
+}

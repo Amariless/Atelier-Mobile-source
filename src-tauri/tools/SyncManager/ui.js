@@ -50,6 +50,12 @@ registerRenderer("syncmanager", {
             duplicates: null,
             maintBusy: false,
             maintError: "",
+            // NUEVO (F3 -- bug reportado "Connection refused"): resultado
+            // de sync_diagnose cuando el status falla ("not_installed" /
+            // "not_running" / "unreachable") -- permite una pantalla de
+            // guía en vez del dump crudo del error.
+            diagnose: null,
+            retryBusy: false,
         };
 
         function fmtBytes(n) {
@@ -68,6 +74,7 @@ registerRenderer("syncmanager", {
             if (!S.config || !S.config.api_key) { renderView(); return; }
             S.status = await invoke("sync_status");
             if (S.status.connected) {
+                S.diagnose = null;
                 const [folders, pending, devices, connections] = await Promise.all([
                     invoke("sync_get_folders").catch(() => []),
                     invoke("sync_pending_folders").catch(() => ({})),
@@ -83,6 +90,10 @@ registerRenderer("syncmanager", {
                         .then(st => { S.folderStatus[f.id] = st; renderView(); })
                         .catch(() => {});
                 });
+            } else {
+                // NUEVO (F3): distinguir no-instalado / parado / corriendo-
+                // pero-mudo para poder guiar al usuario (ver renderDisconnected).
+                try { S.diagnose = await invoke("sync_diagnose"); } catch (e) { S.diagnose = null; }
             }
             renderView();
         }
@@ -93,10 +104,20 @@ registerRenderer("syncmanager", {
             const wrap = el("div", { className: "sm-connect" });
             wrap.innerHTML = `
                 <p class="sm-lead">Conectá con Syncthing en este teléfono</p>
-                <p class="sm-hint">Instalá la app oficial de <b>Syncthing</b>
-                (Play Store / F-Droid), abrí Ajustes → Interfaz Web y copiá
-                el <b>API Key</b> acá.</p>
+                <p class="sm-hint"><b>1.</b> Abrí la app de <b>Syncthing</b> y dejala corriendo (su servicio se
+                detiene si la cerrás del todo).<br>
+                <b>2.</b> Ahí: Ajustes → Interfaz Web → copiá el <b>API Key</b>.<br>
+                <b>3.</b> Pegalo acá abajo y tocá Conectar.</p>
             `;
+            // NUEVO (F3): si Syncthing está instalado, ofrecer abrirlo
+            // directo desde acá (mismo diagnóstico que la pantalla de
+            // desconexión; si no está instalado, abre su ficha de tienda).
+            const openBtn = el("button", { textContent: "Abrir Syncthing" });
+            openBtn.onclick = async () => {
+                try { await invoke("sync_launch_syncthing"); }
+                catch (e) { ctx.toast(String(e), { type: "error" }); }
+            };
+            wrap.appendChild(openBtn);
             const hostRow = el("div", { className: "input-row" });
             const hostInp = el("input", { type: "text", id: "sm-host", value: (S.config && S.config.host) || "http://127.0.0.1:8384" });
             hostRow.append(lbl("Dirección", "sm-host"), hostInp);
@@ -306,7 +327,8 @@ registerRenderer("syncmanager", {
                     </div>
                     <button class="sm-keep-btn">Quedarme con esta</button>`;
                 row.querySelector(".sm-keep-btn").onclick = async (e) => {
-                    if (!confirm("Se va a aplicar esta versión y borrar las demás copias. ¿Continuar?")) return;
+                    const ok = await ctx.confirmDialog({ message: "Se va a aplicar esta versión y borrar las demás copias. ¿Continuar?", confirmLabel: "Continuar", danger: true });
+                    if (!ok) return;
                     e.target.disabled = true;
                     try {
                         await invoke("sync_resolve_conflict", {
@@ -342,7 +364,8 @@ registerRenderer("syncmanager", {
                     <button class="sm-keep-btn">Quedarme con esta</button>`;
                 row.querySelector(".sm-keep-btn").onclick = async (e) => {
                     const rest = g.paths.filter(x => x !== p);
-                    if (!confirm(`Se van a borrar ${rest.length} copia(s), dejando solo esta. ¿Continuar?`)) return;
+                    const ok = await ctx.confirmDialog({ message: `Se van a borrar ${rest.length} copia(s), dejando solo esta. ¿Continuar?`, confirmLabel: "Continuar", danger: true });
+                    if (!ok) return;
                     e.target.disabled = true;
                     try { await invoke("sync_delete_files", { paths: rest }); await loadMaint(); }
                     catch (err) { alert("Error: " + err); e.target.disabled = false; }
@@ -465,7 +488,8 @@ registerRenderer("syncmanager", {
 
             const forget = el("button", { className: "sm-forget", textContent: "Olvidar conexión" });
             forget.onclick = async () => {
-                if (!confirm("¿Olvidar el API Key guardado?")) return;
+                const ok = await ctx.confirmDialog({ message: "¿Olvidar el API Key guardado?", confirmLabel: "Olvidar", danger: true });
+                if (!ok) return;
                 await invoke("sync_set_config", { host: S.config.host, apiKey: "" });
                 await loadConfig();
                 renderView();
@@ -473,8 +497,78 @@ registerRenderer("syncmanager", {
             root.appendChild(forget);
         }
 
+        // ── Pantalla de desconexión con diagnóstico (F3) ─────────
+        // Reemplaza al "Sin conexión" con el dump crudo del error: el caso
+        // reportado ("Connection refused") casi siempre es "la app de
+        // Syncthing no está corriendo" -- esta pantalla lo detecta y da
+        // los pasos exactos (abrir la app, esperar, reintentar).
+        function renderDisconnected() {
+            root.innerHTML = "";
+            const wrap = el("div", { className: "sm-connect" });
+            const d = S.diagnose;
+            const kind = d ? d.kind : "unreachable";
+            const title = kind === "not_installed" ? "Syncthing no está instalado"
+                : kind === "not_running" ? "Syncthing no está corriendo"
+                : "Sin conexión con Syncthing";
+            const lead = el("p", { className: "sm-lead", textContent: title });
+            const hint = el("p", { className: "sm-hint", textContent: d ? d.message : "Verificando..." });
+            wrap.append(lead, hint);
+
+            const actions = el("div", { className: "sm-row-actions" });
+
+            if (kind === "not_installed") {
+                const install = el("button", { className: "primary", textContent: "Instalar Syncthing" });
+                install.onclick = async () => {
+                    try { await invoke("sync_launch_syncthing"); }
+                    catch (e) { ctx.toast(String(e), { type: "error" }); }
+                };
+                actions.appendChild(install);
+            } else if (kind === "not_running") {
+                const open = el("button", { className: "primary", textContent: "Abrir Syncthing" });
+                open.onclick = async () => {
+                    open.disabled = true;
+                    try {
+                        await invoke("sync_launch_syncthing");
+                        ctx.toast("Abrila y esperá unos segundos -- reintento solo", { type: "" });
+                        // El REST de Syncthing tarda unos segundos en
+                        // levantar después de abrir la app: un reintento
+                        // automático le ahorra al usuario el paso manual.
+                        setTimeout(() => { refreshAll(); }, 4000);
+                    } catch (e) {
+                        ctx.toast(String(e), { type: "error" });
+                    } finally {
+                        setTimeout(() => { open.disabled = false; }, 4000);
+                    }
+                };
+                actions.appendChild(open);
+            }
+
+            const retry = el("button", { textContent: S.retryBusy ? "Reintentando..." : "Reintentar ahora" });
+            retry.onclick = async () => {
+                if (S.retryBusy) return;
+                S.retryBusy = true;
+                renderDisconnected();
+                await refreshAll();
+                S.retryBusy = false;
+            };
+            actions.appendChild(retry);
+            wrap.appendChild(actions);
+
+            const details = el("p", { className: "sm-hint", textContent: `Dirección: ${(S.config && S.config.host) || ""}` });
+            details.style.opacity = ".75";
+            const forget = el("button", { textContent: "Cambiar dirección o API Key", className: "sm-forget" });
+            forget.onclick = async () => {
+                await invoke("sync_set_config", { host: S.config.host, apiKey: "" });
+                await loadConfig();
+                renderView();
+            };
+            wrap.append(details, forget);
+            root.appendChild(wrap);
+        }
+
         function renderView() {
             if (!S.config || !S.config.api_key) renderConnectForm();
+            else if (S.status && !S.status.connected) renderDisconnected();
             else renderConnected();
         }
 

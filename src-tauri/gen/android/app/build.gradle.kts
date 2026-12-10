@@ -42,7 +42,10 @@ android {
     compileSdk = 36
     namespace = "com.alejo.toolsmobile"
     defaultConfig {
-        manifestPlaceholders["usesCleartextTraffic"] = "false"
+        // El cleartext de antes (placeholder usesCleartextTraffic, "true"
+        // solo en debug) lo reemplaza network_security_config.xml: HTTP en
+        // claro SOLO para 127.0.0.1/localhost (Syncthing), https estricto
+        // para todo lo demás -- en ambos buildTypes.
         applicationId = "com.alejo.toolsmobile"
         minSdk = 24
         targetSdk = 36
@@ -61,13 +64,13 @@ android {
     }
     buildTypes {
         getByName("debug") {
-            manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false
-            // El build que de verdad se publica es este (debug, ver más
-            // arriba) -- sin esto, firmado con el keystore efímero de
-            // Android Gradle Plugin en vez del real.
+            // Build de desarrollo local (el CI ahora publica el release,
+            // ver android-release.yml) -- sigue firmándose con el keystore
+            // real si existe, para que el teléfono acepte instalarlo como
+            // actualización de la app publicada.
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -143,6 +146,13 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$cameraxVersion")
     implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
     implementation("androidx.camera:camera-view:$cameraxVersion")
+    // NUEVO (F4a, Escáner de Documentos): ML Kit Document Scanner -- la UI
+    // nativa de escaneo de Google (detección de bordes, recorte, corrección
+    // de perspectiva, multi-página) vía Play Services. Sin esto habría que
+    // reimplementar toda esa geometría a mano. Los filtros post-captura
+    // (blanco puro, grises, nitidez) y el export a PDF multipágina son
+    // propios (ver scanner.rs / EscaneroDocs/ui.js).
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")

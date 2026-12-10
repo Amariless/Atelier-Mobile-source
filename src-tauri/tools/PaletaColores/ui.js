@@ -51,7 +51,7 @@ registerRenderer("paletacolores", {
         // (ver main.js) devuelve "camera" una sola vez si se entró acá
         // desde ese botón -- abre el selector de cámara solo, sin que el
         // usuario tenga que tocar "Tomar foto" de nuevo.
-        let autoOpenCamera = ctx.consumePendingToolIntent?.() === "camera";
+        let autoOpenCamera = ctx.consumePendingToolIntent?.("paletacolores") === "camera";
 
         const BITS = 4; // 16 niveles por canal -- mismo valor usado al extraer y al resaltar origen
         const SHIFT = 8 - BITS;

@@ -1,11 +1,20 @@
 name: Build y publicar Android
 
-# Se dispara con cada push a main: compila el .apk (Tauri Android, debug
-# universal -- mismo tipo de build que se venía shippeando a mano con
-# release.ps1, ver README/CLAUDE para el contexto) y lo publica como
-# GitHub Release taggeado con la versión de src-tauri/Cargo.toml. La app
-# revisa el release más reciente desde Configuración → Buscar
-# actualización (ver update.rs) sin que haga falta pasar el .apk a mano.
+# Se dispara con cada push a main: compila el .apk (Tauri Android,
+# RELEASE universal -- antes se publicaba el build --debug, que sale
+# isDebuggable=true con cleartext HTTP global: un APK publicable no debe
+# ser debuggable ni adjuntarle debugger) y lo publica como GitHub Release
+# taggeado con la versión de src-tauri/Cargo.toml. La app revisa el
+# release más reciente desde Configuración → Buscar actualización (ver
+# update.rs) sin que haga falta pasar el .apk a mano.
+#
+# El cleartext que el build debug habilitaba global via placeholder ahora
+# lo maneja network_security_config.xml: cleartext SOLO para 127.0.0.1/
+# localhost (la API REST de Syncthing), https estricto para todo lo demás
+# -- por eso el build release no lo necesita.
+#
+# Además de publicar, este workflow genera "alejo-tools.apk.sha256" junto
+# al .apk -- update.rs lo verifica (best-effort) antes de instalar.
 #
 # Requiere 3 secrets del repo (Settings → Secrets and variables →
 # Actions) para firmar con la MISMA clave que las versiones ya instaladas
@@ -102,22 +111,38 @@ jobs:
           v=$(grep -m1 '^version' src-tauri/Cargo.toml | sed -E 's/version = "(.*)"/\1/')
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
+      - name: Gate de versión (no sobrescribir releases)
+        # Si el tag v<versión> ya existe en origin y Cargo.toml no cambió,
+        # softprops re-publicaría el release pisando el asset: las apps
+        # instaladas comparan versiones (update.rs) y NUNCA verían la
+        # actualización -- un "release fantasma" con otro binario. Fallar
+        # el job acá fuerza el bump de versión antes de publicar.
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null 2>&1; then
+            echo "::error::El tag v$v ya existe -- subí la versión en src-tauri/Cargo.toml (y tauri.conf.json) antes de publicar."
+            exit 1
+          fi
+
       - name: Compilar APK
-        run: npx tauri android build --debug --apk
+        run: npx tauri android build --apk
 
       - name: Ubicar el APK generado
         id: apk
         # Se copia a un nombre fijo y prolijo (alejo-tools.apk) en vez de
-        # publicar "app-universal-debug.apk" tal cual lo nombra Tauri --
+        # publicar "app-universal-release.apk" tal cual lo nombra Tauri --
         # ese nombre no cambia entre releases, así que a simple vista en
         # GitHub parece "el mismo archivo de siempre" aunque el contenido
         # sea otro (update.rs solo busca un asset que termine en ".apk",
         # no un nombre exacto -- renombrar acá no rompe el auto-update).
+        # Se arma el .sha256 junto al .apk: update.rs lo descarga y
+        # verifica antes de instalar (ver expected_sha256 en update.rs).
         run: |
-          f=$(find src-tauri/gen/android/app/build/outputs/apk -iname "*.apk" | head -1)
+          f=$(find src-tauri/gen/android/app/build/outputs/apk -iname "*.apk" | sort | head -1)
           test -n "$f" || { echo "No se generó ningún .apk"; exit 1; }
           out="$RUNNER_TEMP/alejo-tools.apk"
           cp "$f" "$out"
+          sha256sum "$out" > "$out.sha256"
           echo "path=$out" >> "$GITHUB_OUTPUT"
 
       - name: Publicar release
@@ -130,6 +155,8 @@ jobs:
             Instalala directo en el cel: bajá el .apk de abajo y abrilo,
             o usá "Buscar actualización" dentro de la app (Configuración).
           make_latest: true
-          files: ${{ steps.apk.outputs.path }}
+          files: |
+            ${{ steps.apk.outputs.path }}
+            ${{ steps.apk.outputs.path }}.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
