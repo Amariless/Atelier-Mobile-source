@@ -1055,6 +1055,8 @@ function showHub() {
     hubView.classList.remove("hidden");
     categoryView.classList.add("hidden");
     hubSearchInput.value = "";
+    searchRelease?.();
+    searchRelease = null;
     hubBento.classList.remove("hidden");
     hubSearchResults.classList.add("hidden");
     renderHub();

@@ -230,8 +230,12 @@ export function confirmDialog({ title = "", message = "", confirmLabel = "Acepta
             if (settled) return;
             settled = true;
             releaseBack();
-            if (REDUCED_MOTION) { backdrop.remove(); resolve(value); return; }
-            const tl = gsap.timeline({ onComplete: () => { backdrop.remove(); resolve(value); } });
+            // Resuelve ya, no al final de la animación: quien llama tiene que
+            // volver a registrar su "atrás" antes de que llegue otro toque.
+            resolve(value);
+            if (REDUCED_MOTION) { backdrop.remove(); return; }
+            backdrop.style.pointerEvents = "none";
+            const tl = gsap.timeline({ onComplete: () => backdrop.remove() });
             tl.to(dialog, { scale: 0.92, opacity: 0, duration: 0.18, ease: "power2.in" }, 0);
             tl.to(backdrop, { opacity: 0, duration: 0.2, ease: "power2.in" }, 0);
         }

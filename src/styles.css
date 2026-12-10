@@ -384,14 +384,13 @@ body {
    .hub-card-actions, que sí ocupa una fila entera). */
 .hub-card { position: relative; }
 .hub-card-fav {
-  position: absolute; top: 8px; right: 8px;
-  width: 26px; height: 26px; border-radius: 50%;
+  position: absolute; top: 4px; right: 4px;
+  width: 48px; height: 48px; padding: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   background: transparent; border: none; color: var(--text-muted);
 }
 .hub-card-fav:active { background: var(--surface-hover); }
 .hub-card-fav.is-favorite { color: #F5A623; }
-.hub-card:has(.hub-card-fav) .hub-card-title { padding-right: 22px; }
 
 /* NUEVO (pedido del usuario -- menú de favoritos al mantener presionado,
    ver attachLongPress/openFavoriteMenu en main.js): backdrop transparente
@@ -589,6 +588,9 @@ button {
   transition: transform .15s var(--ease), opacity .15s var(--ease), background-color .2s var(--ease);
 }
 button:active { opacity: .9; transform: scale(.96); background: var(--border); }
+/* Un ícono nunca se encoge: en un botón chico, el padding de arriba lo
+   dejaba en 0px de ancho (la estrella de favoritos no se veía). */
+button svg { flex-shrink: 0; }
 button.primary {
   background: var(--accent);
   color: var(--accent-text);

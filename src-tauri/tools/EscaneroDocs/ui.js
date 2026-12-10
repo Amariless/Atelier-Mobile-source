@@ -187,7 +187,7 @@ registerRenderer("escanerodocs", {
                     });
                     pages.push({ dataBase64, width: pg.canvas.width, height: pg.canvas.height });
                 }
-                const name = "escaneo_" + new Date().toISOString().slice(0, 10);
+                const name = "escaneo_" + new Date().toLocaleDateString("sv");
                 const path = await invoke("scanner_export_pdf", { name, pages });
                 S.saved = true;
                 ctx.haptic("success");
