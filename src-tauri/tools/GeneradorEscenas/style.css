@@ -17,7 +17,7 @@
   font-size: .82rem;
   border-radius: 10px;
 }
-.sg-tab.active { background: var(--accent, #f2a71b); color: #111; border-color: transparent; font-weight: 700; }
+.sg-tab.active { background: var(--accent, #f2a71b); color: var(--on-accent); border-color: transparent; font-weight: 700; }
 
 .sg-opt-toggle {
   background: transparent;
@@ -53,7 +53,7 @@
   font-size: .85rem;
   border-radius: 8px;
 }
-.sg-count-btn.active { background: var(--accent, #f2a71b); color: #111; font-weight: 700; border-color: transparent; }
+.sg-count-btn.active { background: var(--accent, #f2a71b); color: var(--on-accent); font-weight: 700; border-color: transparent; }
 
 .sg-options select {
   width: 100%;

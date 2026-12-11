@@ -14,13 +14,13 @@
   --surface-alt: #e5e5ea;
   --surface-hover: #fcfcfc;
   --text: #000000;
-  --text-muted: #6e6e73;
+  --text-muted: #636368;
   --border: rgba(60, 60, 67, 0.12);
-  --accent: #007aff;
-  --accent-soft: rgba(0, 122, 255, 0.15);
+  --accent: #0064d2;
+  --accent-soft: rgba(0, 100, 210, 0.14);
   --accent-text: #ffffff;
   --success: #1a7431;
-  --error: #ff3b30;
+  --error: #c8001a;
   --warning: #b25900;
   --on-accent: #ffffff;
 
@@ -55,9 +55,9 @@
      hace falta más contraste que el hex "de badge" (relleno sólido + ícono
      blanco encima, ver src/icons.js:PILLAR_BADGE_COLOR, que no depende del
      tema). Mismo criterio AA ya usado para el resto de la paleta. */
-  --pillar-connect: #0F92AE;
-  --pillar-product: #1F8D63;
-  --pillar-create:  #C9791E;
+  --pillar-connect: #0A7189;
+  --pillar-product: #1A7552;
+  --pillar-create:  #96580F;
   --pillar-create2: #7857D1;
 }
 
@@ -72,7 +72,7 @@
     --border: rgba(235, 235, 245, 0.15);
     --accent: #0a84ff;
     --accent-soft: rgba(10, 132, 255, 0.2);
-    --accent-text: #ffffff;
+    --accent-text: #000000;
     /* NUEVO (F2): variantes oscuras de los colores semánticos -- antes NO
        existían y --success (#1a7431, verde bosque) quedaba ilegible sobre
        negro (lo usan Gastos para ingresos y Reloj para descansos). Valores
@@ -80,7 +80,7 @@
     --success: #30d158;
     --warning: #ff9f0a;
     --error: #ff453a;
-    --on-accent: #ffffff;
+    --on-accent: #000000;
     --surface-sunken: #0d0d0f;
     --canvas: #ffffff;
     --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.2);
@@ -281,7 +281,7 @@ body {
   align-items: center;
   gap: 10px;
   padding: 0 14px;
-  height: 46px;
+  height: 48px;
   background: var(--surface-alt);
   border-radius: var(--radius-md);
 }
@@ -289,6 +289,7 @@ body {
 #hub-search-icon svg { width: 18px; height: 18px; }
 #hub-search {
   flex: 1;
+  align-self: stretch;
   border: none;
   background: transparent;
   padding: 0;
@@ -422,14 +423,17 @@ body {
    grid crecía con el nombre más largo -- dos tarjetas vecinas de la misma
    herramienta parecían de tamaños distintos según el largo del nombre. */
 .hub-card-title {
-  font-size: .92rem; font-weight: 700; letter-spacing: -.01em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: .92rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.25;
+  /* Dos líneas reservadas: el nombre entra entero y las tarjetas siguen
+     midiendo todas lo mismo. */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  min-height: 2.5em; overflow: hidden;
   max-width: 100%;
 }
 .hub-card-sub { font-size: .76rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .hub-card--wide .hub-card-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .hub-card--wide .hub-card-text { min-width: 0; }
-.hub-card--wide .hub-card-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hub-card--wide .hub-card-title { display: block; min-height: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hub-card-ring {
   width: 34px; height: 34px; border-radius: 50%; flex: 0 0 auto;
   background: conic-gradient(var(--ring-color, var(--accent)) calc(var(--ring-pct, 0) * 1%), var(--surface-alt) 0);
@@ -591,6 +595,13 @@ button:active { opacity: .9; transform: scale(.96); background: var(--border); }
 /* Un ícono nunca se encoge: en un botón chico, el padding de arriba lo
    dejaba en 0px de ancho (la estrella de favoritos no se veía). */
 button svg { flex-shrink: 0; }
+/* Área táctil mínima de 48px para todo control, incluidos los de las
+   herramientas (min-* gana sobre su width/height). */
+button, select,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]) { min-height: 48px; }
+button { min-width: 48px; }
+/* Las casillas se tocan por su etiqueta. */
+label:has(> input[type="checkbox"]) { min-height: 48px; }
 button.primary {
   background: var(--accent);
   color: var(--accent-text);
@@ -609,7 +620,7 @@ input[type="range"] {
   border: none;
   background: transparent;
   padding: 0;
-  height: 36px;
+  height: 48px;
   width: 100%;
   touch-action: none;
 }

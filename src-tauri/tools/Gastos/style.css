@@ -25,7 +25,7 @@
 
 .gs-new-row { display: flex; gap: 8px; }
 .gs-new-btn { flex: 1; }
-.gs-new-btn--income { background: var(--success, #2a9d8f); border-color: transparent; color: white; }
+.gs-new-btn--income { background: var(--success, #2a9d8f); border-color: transparent; color: var(--on-accent); }
 
 .gs-empty {
   margin: 0;
@@ -128,7 +128,7 @@
   font-size: .85rem;
   font-weight: 600;
 }
-.gs-kind-btn--active { background: var(--accent, #0ea5e9); border-color: transparent; color: white; }
+.gs-kind-btn--active { background: var(--accent, #0ea5e9); border-color: transparent; color: var(--on-accent); }
 .gs-form select {
   width: 100%;
   padding: 8px 10px;

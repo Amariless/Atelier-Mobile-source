@@ -23,7 +23,7 @@
 .rj-tab--active {
   background: var(--accent, #f2a71b);
   border-color: transparent;
-  color: white;
+  color: var(--on-accent);
 }
 
 .rj-body {

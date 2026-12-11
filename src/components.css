@@ -40,7 +40,7 @@
 .ui-btn--primary { background: var(--accent); color: var(--accent-text); box-shadow: 0 4px 14px var(--accent-soft); }
 .ui-btn--tonal { background: var(--accent-soft); color: var(--accent); }
 .ui-btn--ghost { background: transparent; color: var(--accent); }
-.ui-btn--danger { background: var(--error); color: #fff; }
+.ui-btn--danger { background: var(--error); color: var(--on-accent); }
 .ui-btn--danger-tonal { background: color-mix(in srgb, var(--error) 14%, transparent); color: var(--error); }
 .ui-btn--block { display: flex; width: 100%; }
 .ui-btn--sm { padding: 9px 14px; font-size: .86rem; border-radius: var(--radius-sm); }
@@ -313,5 +313,5 @@ button.ui-row:active { transform: scale(.98); background: var(--surface-hover); 
   box-shadow: var(--shadow-md);
   will-change: transform, opacity;
 }
-.ui-toast--success { background: color-mix(in srgb, var(--success) 92%, #000); color: #fff; }
-.ui-toast--error { background: color-mix(in srgb, var(--error) 92%, #000); color: #fff; }
+.ui-toast--success { background: color-mix(in srgb, var(--success) 92%, #000); color: var(--on-accent); }
+.ui-toast--error { background: color-mix(in srgb, var(--error) 92%, #000); color: var(--on-accent); }

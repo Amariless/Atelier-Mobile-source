@@ -38,7 +38,7 @@
   font-size: .85rem;
   font-weight: 600;
 }
-.tx-tab--active { background: var(--accent, #f97316); border-color: transparent; color: white; }
+.tx-tab--active { background: var(--accent, #f97316); border-color: transparent; color: var(--on-accent); }
 
 .tx-hidden-input { display: none; }
 .tx-pick-row { display: flex; gap: 8px; }
@@ -236,7 +236,7 @@
   color: var(--text-muted);
   font-size: .76rem;
 }
-.tx-cat-chip--active { background: var(--accent, #f97316); border-color: transparent; color: white; font-weight: 600; }
+.tx-cat-chip--active { background: var(--accent, #f97316); border-color: transparent; color: var(--on-accent); font-weight: 600; }
 
 /* ── Colecciones: lista ── */
 .tx-coll-wrap { display: flex; flex-direction: column; gap: 10px; }

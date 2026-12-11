@@ -25,7 +25,7 @@
   font-size: .85rem;
   font-weight: 600;
 }
-.dl-tab--active { background: var(--accent, #0ea5e9); border-color: transparent; color: white; }
+.dl-tab--active { background: var(--accent, #0ea5e9); border-color: transparent; color: var(--on-accent); }
 
 .dl-mode-swap {
   background: transparent;

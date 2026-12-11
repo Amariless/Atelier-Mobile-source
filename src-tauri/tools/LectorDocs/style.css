@@ -37,7 +37,7 @@
   font-size: .85rem;
   font-weight: 600;
 }
-.ld-tab--active { background: var(--accent, #0ea5e9); border-color: transparent; color: white; }
+.ld-tab--active { background: var(--accent, #0ea5e9); border-color: transparent; color: var(--on-accent); }
 
 /* NUEVO: envuelve todo lo que va debajo de .ld-tabs (antes eran hijos
    directos de .ld-root) para poder engancharle el gesto de swipe sin que
@@ -288,7 +288,7 @@
   align-items: center;
   font-size: .78rem;
 }
-.ld-reader-toggle--active { background: var(--accent, #0ea5e9); color: white; }
+.ld-reader-toggle--active { background: var(--accent, #0ea5e9); color: var(--on-accent); }
 
 /* ── PDF: cuadrícula de páginas con scroll nativo ── */
 .ld-pdf-scroll { position: absolute; inset: 0; -webkit-overflow-scrolling: touch; }

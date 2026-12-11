@@ -107,7 +107,7 @@
 .nt-cat-name-inp { width: 100%; }
 .nt-back-btn { background: transparent; border-color: transparent; color: var(--text-muted); }
 
-.nt-color-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.nt-color-row { display: flex; gap: 2px; justify-content: space-between; flex-wrap: wrap; }
 .nt-color-dot {
   width: 30px;
   height: 30px;
@@ -189,7 +189,7 @@
 }
 .nt-size-row { display: flex; gap: 8px; }
 .nt-size-btn { flex: 1; font-size: .82rem; padding: 8px; }
-.nt-size-btn--active { background: var(--accent, #eab308); color: white; border-color: transparent; }
+.nt-size-btn--active { background: var(--accent, #eab308); color: var(--on-accent); border-color: transparent; }
 
 /* NUEVO (bug real, arreglado): usada 3 veces en ui.js pero nunca definida
    acá -- cada tool.json carga UN solo style.css propio, la regla de
