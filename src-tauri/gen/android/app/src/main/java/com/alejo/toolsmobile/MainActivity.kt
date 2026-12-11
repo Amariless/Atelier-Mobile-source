@@ -9,8 +9,12 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import java.io.File
 
 class MainActivity : TauriActivity() {
@@ -40,6 +44,16 @@ class MainActivity : TauriActivity() {
   @Volatile
   private var pendingMacroCameraKey: String = ""
 
+  // NUEVO (F4a, Escáner de Documentos): ML Kit Document Scanner devuelve un
+  // IntentSender (no un Intent normal), por eso un launcher propio con el
+  // contrato StartIntentSenderForResult (input = IntentSenderRequest). El
+  // resultado trae las páginas ya recortadas/enderezadas como URIs content:
+  // -- se copian al cache en el acto (permiso efímero de la URI) y se
+  // entregan por ScanBridge (job+poll+key, igual que CameraCapture).
+  private lateinit var scanLauncher: ActivityResultLauncher<IntentSenderRequest>
+  @Volatile
+  private var pendingScanKey: String = ""
+
   // NUEVO -- qué configuración pidió el picker (ej. "music"), para que
   // FolderPicker.deliver() pueda avisarle al JS correcto incluso si el
   // proceso se reinició mientras el picker de DocumentsUI estaba al
@@ -61,6 +75,7 @@ class MainActivity : TauriActivity() {
     pendingCameraKey = savedInstanceState?.getString(STATE_PENDING_CAMERA_KEY) ?: ""
     pendingCameraOutputPath = savedInstanceState?.getString(STATE_PENDING_CAMERA_PATH) ?: ""
     pendingMacroCameraKey = savedInstanceState?.getString(STATE_PENDING_MACRO_CAMERA_KEY) ?: ""
+    pendingScanKey = savedInstanceState?.getString(STATE_PENDING_SCAN_KEY) ?: ""
 
     folderPickerLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
       val forKey = pendingFolderPickKey
@@ -100,6 +115,30 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    // F4a (Escáner de Documentos): ML Kit devuelve un IntentSender, y el
+    // resultado (páginas ya recortadas/enderezadas) son URIs content://
+    // efímeras -- se copian al cache en el acto (copyUriToScannerCache) y
+    // se entregan por ScanBridge. Cancelado = lista vacía (mismo contrato
+    // "sin resultado" que la cámara).
+    scanLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+      val forKey = pendingScanKey
+      pendingScanKey = ""
+      if (result.resultCode == RESULT_OK && result.data != null) {
+        try {
+          val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+          val pages = scanResult?.pages
+            ?.map { copyUriToScannerCache(it.imageUri) }
+            ?.filter { it.isNotEmpty() }
+            ?: emptyList()
+          ScanBridge.deliver(pages, forKey)
+        } catch (e: Exception) {
+          ScanBridge.deliver(emptyList(), forKey)
+        }
+      } else {
+        ScanBridge.deliver(emptyList(), forKey)
+      }
+    }
+
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     capturePdfIntent(intent)
@@ -112,6 +151,7 @@ class MainActivity : TauriActivity() {
     outState.putString(STATE_PENDING_CAMERA_KEY, pendingCameraKey)
     outState.putString(STATE_PENDING_CAMERA_PATH, pendingCameraOutputPath)
     outState.putString(STATE_PENDING_MACRO_CAMERA_KEY, pendingMacroCameraKey)
+    outState.putString(STATE_PENDING_SCAN_KEY, pendingScanKey)
   }
 
   companion object {
@@ -119,6 +159,7 @@ class MainActivity : TauriActivity() {
     private const val STATE_PENDING_CAMERA_KEY = "pendingCameraKey"
     private const val STATE_PENDING_CAMERA_PATH = "pendingCameraOutputPath"
     private const val STATE_PENDING_MACRO_CAMERA_KEY = "pendingMacroCameraKey"
+    private const val STATE_PENDING_SCAN_KEY = "pendingScanKey"
   }
 
   // NUEVO (Lector de PDF, manejador por defecto): launchMode="singleTask"
@@ -139,16 +180,36 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  /// NUEVO (compartir a la app, estilo Snaptube): captura el texto que
-  /// llega por ACTION_SEND desde otra app (YouTube, un navegador, etc. --
-  /// ver el activity-alias ShareReceiverActivity en AndroidManifest.xml).
-  /// Mismo patrón "consume-once" que capturePdfIntent -- ShareBridge.kt
-  /// guarda el valor, downloader.rs (dl_take_pending_share_text) lo
-  /// consume una sola vez del lado Rust.
+  /// Compartir a la app (estilo Snaptube): captura lo que llega por
+  /// ACTION_SEND / ACTION_SEND_MULTIPLE desde otra app (YouTube, un
+  /// navegador, la galería -- ver el activity-alias ShareReceiverActivity
+  /// en AndroidManifest.xml). F4: además del texto captura la APP DE
+  /// ORIGEN (referrer -> label, para agrupar en "Leer después") y copia
+  /// los ARCHIVOS compartidos al cache propio en el acto (el permiso de
+  /// la content URI es efímero; ver ShareBridge.kt). ShareBridge ahora es
+  /// una COLA -- varios shares seguidos no se pisan.
   private fun captureShareIntent(intent: Intent?) {
-    if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-      val text = intent.getStringExtra(Intent.EXTRA_TEXT)
-      if (!text.isNullOrBlank()) ShareBridge.pendingText = text
+    if (intent == null) return
+    val appLabel = ShareBridge.appLabelFromReferrer(this, intent.getParcelableExtra(Intent.EXTRA_REFERRER))
+    when (intent.action) {
+      Intent.ACTION_SEND -> {
+        val files = mutableListOf<String>()
+        intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { uri ->
+          val p = ShareBridge.copySharedUri(this, uri)
+          if (p.isNotEmpty()) files.add(p)
+        }
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+        ShareBridge.enqueue(text, appLabel, files)
+      }
+      Intent.ACTION_SEND_MULTIPLE -> {
+        val files = mutableListOf<String>()
+        intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.forEach { uri ->
+          val p = ShareBridge.copySharedUri(this, uri)
+          if (p.isNotEmpty()) files.add(p)
+        }
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+        ShareBridge.enqueue(text, appLabel, files)
+      }
     }
   }
 
@@ -216,6 +277,47 @@ class MainActivity : TauriActivity() {
         catch (e: Exception) { CameraCapture.deliver("", key) }
       }
     }
+  }
+
+  /// F4a (Escáner de Documentos): lanza la UI nativa de ML Kit Document
+  /// Scanner (detección de bordes, recorte, dewarp, multi-página). No pide
+  /// permiso de cámara propio (ML Kit gestiona el suyo) ni guarda nada por
+  /// sí solo -- las páginas se copian acá al cache y ScanBridge las entrega
+  /// a scanner.rs (scan_poll) para el post-proceso en JS (filtros) y el
+  /// export a PDF.
+  fun launchDocumentScanner(key: String) {
+    pendingScanKey = key
+    runOnUiThread {
+      try {
+        val options = GmsDocumentScannerOptions.Builder()
+          .setGalleryImportAllowed(false)
+          .setPageLimit(50)
+          .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+          .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+          .build()
+        val scanner = GmsDocumentScanning.getClient(options)
+        scanner.getStartScanIntent(this)
+          .addOnSuccessListener { intentSender -> scanLauncher.launch(IntentSenderRequest.Builder(intentSender).build()) }
+          .addOnFailureListener { ScanBridge.deliver(emptyList(), key) }
+      } catch (e: Exception) {
+        ScanBridge.deliver(emptyList(), key)
+      }
+    }
+  }
+
+  /// Copia una URI content:// (página del escáner) al cache propio en
+  /// cache/scanner/page_<millis>_<i>.jpg. El permiso de lectura de la URI
+  /// del resultado de ML Kit es efímero: hay que copiar YA, no guardar la
+  /// URI para después.
+  private fun copyUriToScannerCache(uri: Uri): String {
+    return try {
+      val dir = File(cacheDir, "scanner").apply { mkdirs() }
+      val dest = File(dir, "page_${System.currentTimeMillis()}_${(100..999).random()}.jpg")
+      contentResolver.openInputStream(uri)?.use { input ->
+        dest.outputStream().use { output -> input.copyTo(output) }
+      } ?: return ""
+      dest.absolutePath
+    } catch (_: Exception) { "" }
   }
 
   /// El picker devuelve una URI content://tree (ej.

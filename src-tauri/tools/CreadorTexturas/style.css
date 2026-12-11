@@ -290,3 +290,14 @@
   align-items: center;
   justify-content: center;
 }
+
+/* F5: preview 3D PBR (three.js) */
+.tx-preview3d { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.tx-preview3d-host {
+  width: 100%;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #141414;
+  display: flex;
+}
+.tx-preview3d-canvas { display: block; width: 100%; height: auto; }

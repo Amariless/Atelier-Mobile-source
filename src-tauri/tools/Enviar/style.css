@@ -1,0 +1,39 @@
+/* style.css — Enviar a la PC (F4c). Usa el sistema de components.css
+   (ui-btn/ui-card/ui-row/ui-empty/ui-gate) -- acá solo lo específico. */
+.ep-root { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
+
+.ep-row { display: flex; gap: 8px; }
+.ep-row input { flex: 1; }
+.ep-send-btn { flex: 0 0 auto; }
+
+.ep-hint { margin: 0; font-size: .82rem; color: var(--text-muted); line-height: 1.45; }
+
+.ep-list { display: flex; flex-direction: column; gap: 8px; }
+
+.ep-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+.ep-item-thumb {
+  width: 44px; height: 44px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  object-fit: cover;
+  flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-muted);
+}
+.ep-item-info { flex: 1; min-width: 0; }
+.ep-item-name {
+  font-size: .9rem; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ep-item-sub { font-size: .76rem; color: var(--text-muted); margin-top: 2px; }
+.ep-item-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+
+.ep-actions { display: flex; gap: 8px; flex-wrap: wrap; }

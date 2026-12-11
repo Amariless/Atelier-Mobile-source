@@ -22,6 +22,33 @@
   --success: #1a7431;
   --error: #ff3b30;
   --warning: #b25900;
+  --on-accent: #ffffff;
+
+  /* NUEVO (F2 -- sistema de diseño): tokens que faltaban para componentes
+     comunes. --surface-sunken: superficie MÁS profunda que el fondo (pozos
+     de inputs, tracks, canvas de herramientas) -- antes cada tool inventaba
+     su propio color. --canvas: fondo del lienzo de dibujo (que puede seguir
+     siendo claro en modo oscuro, pero ENMARCADO con este token). */
+  --surface-sunken: #e9e9ee;
+  --canvas: #ffffff;
+
+  /* Escala de radios real (de 3 usos): sm para controles chicos, md para
+     tarjetas/filas/inputs, lg para contenedores grandes, pill para chips.
+     Los "12px duros" que aparecían en las tools mapean a --radius-md. */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.12);
+
+  --ease: cubic-bezier(0.25, 1, 0.5, 1);
+  /* Duración estándar de transiciones de UI (dos únicas): media para
+     cambios de estado, larga para entradas/salidas de sheets y vistas. */
+  --dur-1: 0.2s;
+  --dur-2: 0.45s;
 
   /* NUEVO (tema por pilares, propuesta de diseño aprobada): variante de
      TEXTO de cada acento de pilar -- para texto directo sobre --bg/--surface
@@ -32,16 +59,6 @@
   --pillar-product: #1F8D63;
   --pillar-create:  #C9791E;
   --pillar-create2: #7857D1;
-
-  --radius-sm: 10px;
-  --radius-md: 16px;
-  --radius-lg: 24px;
-
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.08);
-  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.12);
-
-  --ease: cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -56,6 +73,16 @@
     --accent: #0a84ff;
     --accent-soft: rgba(10, 132, 255, 0.2);
     --accent-text: #ffffff;
+    /* NUEVO (F2): variantes oscuras de los colores semánticos -- antes NO
+       existían y --success (#1a7431, verde bosque) quedaba ilegible sobre
+       negro (lo usan Gastos para ingresos y Reloj para descansos). Valores
+       de la paleta de sistema de iOS en modo oscuro. */
+    --success: #30d158;
+    --warning: #ff9f0a;
+    --error: #ff453a;
+    --on-accent: #ffffff;
+    --surface-sunken: #0d0d0f;
+    --canvas: #ffffff;
     --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.2);
     --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
     --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6);
@@ -103,6 +130,7 @@ body {
    una herramienta a pantalla completa, mismo criterio que #app-bar-back. */
 #pillar-tabbar {
   flex: 0 0 auto;
+  position: relative;
   display: flex;
   gap: 2px;
   padding: 6px calc(6px + env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) calc(6px + env(safe-area-inset-left, 0px));
@@ -116,7 +144,24 @@ body {
   #pillar-tabbar { background: rgba(28, 28, 30, 0.75); }
 }
 #pillar-tabbar.hidden { display: none; }
+/* NUEVO (F2 -- motion premium): indicador deslizante de la tab activa.
+   Un solo elemento que se mueve con GSAP (movePillarIndicator en
+   main.js) -- antes solo cambiaba el color del texto y no había noción
+   de "movimiento" entre tabs. */
+.pillar-indicator {
+  position: absolute;
+  top: 6px;
+  bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  width: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  z-index: 0;
+  pointer-events: none;
+}
 .pillar-tab {
+  position: relative;
+  z-index: 1;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -262,7 +307,13 @@ body {
 
 .hub-bento-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, 1fr) en vez de 1fr: sin el 0, un título largo con
+     white-space:nowrap (ver .hub-card-title) estira la columna más allá
+     del viewport -- el min-width "auto" de un grid item deja que el
+     contenido fije el ancho mínimo de la pista. Bug real visto en el
+     preview: "Lector de Documentos"/"Creador de Texturas" se salían de
+     pantalla. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
 }
 .hub-section-lbl {
@@ -287,7 +338,9 @@ body {
   text-align: left;
   box-shadow: var(--shadow-sm);
   min-height: 96px;
+  min-width: 0; /* ver comentario en .hub-bento-grid */
   cursor: pointer;
+  overflow: hidden;
 }
 .hub-card:active { transform: scale(.96); background: var(--surface-hover); }
 .hub-card--wide { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
@@ -331,14 +384,13 @@ body {
    .hub-card-actions, que sí ocupa una fila entera). */
 .hub-card { position: relative; }
 .hub-card-fav {
-  position: absolute; top: 8px; right: 8px;
-  width: 26px; height: 26px; border-radius: 50%;
+  position: absolute; top: 4px; right: 4px;
+  width: 48px; height: 48px; padding: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   background: transparent; border: none; color: var(--text-muted);
 }
 .hub-card-fav:active { background: var(--surface-hover); }
 .hub-card-fav.is-favorite { color: #F5A623; }
-.hub-card:has(.hub-card-fav) .hub-card-title { padding-right: 22px; }
 
 /* NUEVO (pedido del usuario -- menú de favoritos al mantener presionado,
    ver attachLongPress/openFavoriteMenu en main.js): backdrop transparente
@@ -364,7 +416,16 @@ body {
 }
 .fav-menu-item:active { background: var(--surface-hover); }
 .hub-card-icon svg { width: 16px; height: 16px; color: #fff; }
-.hub-card-title { font-size: .92rem; font-weight: 700; letter-spacing: -.01em; }
+/* NUEVO (pedido del usuario -- "cajas desordenadas con tamaños raros"):
+   el título de una tarjeta compacta ahora SIEMPRE es una sola línea con
+   ellipsis. Antes los títulos largos envolvían a 2-3 líneas y la fila del
+   grid crecía con el nombre más largo -- dos tarjetas vecinas de la misma
+   herramienta parecían de tamaños distintos según el largo del nombre. */
+.hub-card-title {
+  font-size: .92rem; font-weight: 700; letter-spacing: -.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 100%;
+}
 .hub-card-sub { font-size: .76rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .hub-card--wide .hub-card-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .hub-card--wide .hub-card-text { min-width: 0; }
@@ -527,15 +588,18 @@ button {
   transition: transform .15s var(--ease), opacity .15s var(--ease), background-color .2s var(--ease);
 }
 button:active { opacity: .9; transform: scale(.96); background: var(--border); }
+/* Un ícono nunca se encoge: en un botón chico, el padding de arriba lo
+   dejaba en 0px de ancho (la estrella de favoritos no se veía). */
+button svg { flex-shrink: 0; }
 button.primary {
   background: var(--accent);
   color: var(--accent-text);
   box-shadow: 0 4px 12px var(--accent-soft);
 }
-button.primary:active { background: #0062cc; } /* Ajuste oscuro en active */
-@media (prefers-color-scheme: dark) {
-  button.primary:active { background: #006be6; }
-}
+/* NUEVO (F2 -- acento por pilar): antes el active estaba hardcodeado a
+   azul (#0062cc) y rompía el color de pilar de la tool al presionar.
+   Ahora oscurece el accent actual con color-mix. */
+button.primary:active { background: color-mix(in srgb, var(--accent) 80%, #000); }
 button:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
 
 /* ── Rango / Slider nativo ───────────────────────────── */

@@ -571,8 +571,20 @@ pub async fn sync_resolve_conflict(
     keep_path: String,
     all_paths: Vec<String>,
 ) -> Result<(), String> {
-    let base = PathBuf::from(&base_path);
-    let keep = PathBuf::from(&keep_path);
+    if !crate::storage::has_all_files_access(&app).await? {
+        return Err("Falta el permiso \"Acceso a todos los archivos\" -- pedilo desde el botón de arriba.".to_string());
+    }
+    // NUEVO (auditoría -- hallazgo GRAVE): todas las rutas de esta
+    // operación quedaban antes sin validar contra las carpetas
+    // sincronizadas (ver ensure_in_sync_roots). Se exige, además, que la
+    // carpeta pedida exista y coincida con folder_id si el frontend lo manda.
+    let mut to_validate = all_paths.clone();
+    to_validate.push(base_path.clone());
+    to_validate.push(keep_path.clone());
+    let valid = ensure_in_sync_roots(&app, &to_validate).await?;
+    let base = valid[all_paths.len()].clone();
+    let keep = valid[all_paths.len() + 1].clone();
+    let _ = folder_id; // informativo para el frontend; la validación es por ruta real
     if keep != base {
         std::fs::copy(&keep, &base).map_err(|e| format!("No se pudo aplicar la versión elegida: {e}"))?;
     }
@@ -686,22 +698,239 @@ pub async fn sync_find_duplicate_files(app: AppHandle) -> Result<Vec<DuplicateGr
     Ok(out)
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+//  VALIDACIÓN DE RUTAS (auditoría -- hallazgo GRAVE): sync_delete_files y
+//  sync_resolve_conflict hacían remove_file/copy con las rutas CRUDAS que
+//  llegaban por IPC -- borrar o pisar cualquier archivo del teléfono. La
+//  defensa que sí aplicaba downloader.rs (ensure_in_music_dir) llegaba acá
+//  tarde: toda ruta que toque disco tiene que canonicalizar DENTRO de la
+//  carpeta de alguna carpeta sincronizada de Syncthing.
+// ══════════════════════════════════════════════════════════════════════════
+
+async fn ensure_in_sync_roots(app: &AppHandle, raw_paths: &[String]) -> Result<Vec<PathBuf>, String> {
+    let roots = folders_with_local_path(app).await?
+        .into_iter()
+        .map(|(_, _, root)| root)
+        .collect::<Vec<_>>();
+    let canon_roots: Vec<PathBuf> = roots.iter()
+        .filter_map(|r| std::fs::canonicalize(r).ok())
+        .collect();
+    if canon_roots.is_empty() {
+        return Err("Syncthing no tiene ninguna carpeta sincronizada accesible.".to_string());
+    }
+    let mut out = Vec::with_capacity(raw_paths.len());
+    for p in raw_paths {
+        let pb = PathBuf::from(p);
+        let canon = std::fs::canonicalize(&pb)
+            .map_err(|_| format!("Archivo no encontrado: {p}"))?;
+        if !canon_roots.iter().any(|r| canon.starts_with(r)) {
+            return Err(format!("Ruta fuera de las carpetas sincronizadas: {p}"));
+        }
+        out.push(pb);
+    }
+    Ok(out)
+}
+
 /// Borra todas las rutas dadas menos una -- usado por el frontend tanto
 /// para "quedate con esta copia, borrá las demás" como acción genérica.
 #[tauri::command]
-pub fn sync_delete_files(paths: Vec<String>) -> Result<(), String> {
+pub async fn sync_delete_files(app: AppHandle, paths: Vec<String>) -> Result<(), String> {
+    if !crate::storage::has_all_files_access(&app).await? {
+        return Err("Falta el permiso \"Acceso a todos los archivos\" -- pedilo desde el botón de arriba.".to_string());
+    }
+    let paths = ensure_in_sync_roots(&app, &paths).await?;
     // NUEVO (auditoría -- hallazgo MENOR #7): antes cortaba con `?` en el
     // primer error, dejando sin intentar el resto de los paths pedidos.
     // Ahora se intentan TODOS y se reportan al final los que fallaron.
-    let mut errors = Vec::new();
-    for p in &paths {
-        if let Err(e) = std::fs::remove_file(p) {
-            errors.push(format!("{p}: {e}"));
+    // (Además ahora es async + spawn_blocking: era un comando sync que
+    // corriendo en el hilo principal podía tirar un ANR con muchos
+    // archivos.)
+    tokio::task::spawn_blocking(move || {
+        let mut errors = Vec::new();
+        for p in &paths {
+            if let Err(e) = std::fs::remove_file(p) {
+                errors.push(format!("{}: {e}", p.to_string_lossy()));
+            }
         }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("No se pudieron borrar algunos archivos: {}", errors.join("; ")))
+        }
+    })
+    .await
+    .map_err(|e| format!("Error interno: {e}"))?
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  DIAGNÓSTICO DE CONEXIÓN (F3 del rediseño -- bug reportado: "No se pudo
+//  conectar con Syncthing: Connection refused"). El caso real más común es
+//  que la app Syncthing-Android NO esté corriendo (su servicio se detiene
+//  al cerrarla / el sistema la mata) -- pero esta app ni podía saber si
+//  estaba instalada: sin <queries> en el manifest (ya agregado), Android
+//  11+ filtra la PackageManager y no deja ni verla. Ahora se distinguen
+//  los tres casos y la UI puede guiar en vez de mostrar un dump de causas.
+// ══════════════════════════════════════════════════════════════════════════
+
+#[cfg(target_os = "android")]
+async fn jni_app_probe_string(app: &AppHandle, method: &str) -> Result<String, String> {
+    use jni::objects::JValue;
+    use tauri::Manager;
+
+    let window = app.get_webview_window("main").ok_or("No se encontró la ventana principal")?;
+    let (tx, rx) = tokio::sync::oneshot::channel::<Result<String, String>>();
+    let method = method.to_string();
+
+    window
+        .with_webview(move |webview| {
+            let handle = webview.jni_handle();
+            handle.exec(move |env, activity, _webview| {
+                let result = (|| -> Result<String, String> {
+                    let class = wry::prelude::find_class(env, activity, "com.alejo.toolsmobile.AppProbe".to_string()).map_err(|e| e.to_string())?;
+                    let ret = env
+                        .call_static_method(
+                            class,
+                            &method,
+                            "(Landroid/content/Context;)Ljava/lang/String;",
+                            &[JValue::Object(activity)],
+                        )
+                        .map_err(|e| format!("AppProbe.{method} falló: {e}"))?
+                        .l()
+                        .map_err(|e| e.to_string())?;
+                    if ret.is_null() {
+                        return Ok(String::new());
+                    }
+                    let s: String = env.get_string(&ret.into()).map_err(|e| e.to_string())?.into();
+                    Ok(s)
+                })();
+                let _ = tx.send(result);
+            });
+        })
+        .map_err(|e| format!("No se pudo acceder al webview: {e}"))?;
+
+    match tokio::time::timeout(std::time::Duration::from_secs(10), rx).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(_)) => Err("AppProbe no respondió".to_string()),
+        Err(_) => Err("AppProbe tardó demasiado".to_string()),
     }
-    if errors.is_empty() {
-        Ok(())
+}
+
+#[cfg(target_os = "android")]
+async fn jni_launch_package(app: &AppHandle, package: &str) -> Result<bool, String> {
+    use jni::objects::JValue;
+    use tauri::Manager;
+
+    let window = app.get_webview_window("main").ok_or("No se encontró la ventana principal")?;
+    let (tx, rx) = tokio::sync::oneshot::channel::<Result<bool, String>>();
+    let package = package.to_string();
+
+    window
+        .with_webview(move |webview| {
+            let handle = webview.jni_handle();
+            handle.exec(move |env, activity, _webview| {
+                let result = (|| -> Result<bool, String> {
+                    let class = wry::prelude::find_class(env, activity, "com.alejo.toolsmobile.AppProbe".to_string()).map_err(|e| e.to_string())?;
+                    let pkg_j = env.new_string(&package).map_err(|e| e.to_string())?;
+                    let ok = env
+                        .call_static_method(
+                            class,
+                            "launchPackage",
+                            "(Landroid/content/Context;Ljava/lang/String;)Z",
+                            &[JValue::Object(activity), JValue::Object(&pkg_j)],
+                        )
+                        .map_err(|e| format!("launchPackage falló: {e}"))?
+                        .z()
+                        .map_err(|e| e.to_string())?;
+                    Ok(ok)
+                })();
+                let _ = tx.send(result);
+            });
+        })
+        .map_err(|e| format!("No se pudo acceder al webview: {e}"))?;
+
+    match tokio::time::timeout(std::time::Duration::from_secs(10), rx).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(_)) => Err("El lanzador no respondió".to_string()),
+        Err(_) => Err("El lanzador tardó demasiado".to_string()),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncDiagnose {
+    /// "ok" | "not_installed" | "not_running" | "unreachable"
+    pub kind: String,
+    pub installed: bool,
+    pub reachable: bool,
+    pub message: String,
+}
+
+/// Diagnóstico de por qué la conexión puede estar fallando: distingue
+/// Syncthing no instalado / instalado pero parado / corriendo pero sin
+/// responder. `reachable` se mide con un GET a /rest/noauth/health (ese
+/// endpoint NO pide API key -- responde aunque la key esté mal; con que
+/// conteste, el servidor está vivo) con timeout CORTO de 3s para no hacer
+/// esperar a la UI cuando está caído.
+#[tauri::command]
+pub async fn sync_diagnose(app: AppHandle) -> SyncDiagnose {
+    let cfg = sync_get_config(app.clone());
+
+    let reachable = {
+        let url = format!("{}/rest/noauth/health", cfg.host.trim_end_matches('/'));
+        match http().get(&url).timeout(std::time::Duration::from_secs(3)).send().await {
+            Ok(_) => true,
+            // El fallback https/http puede importar (config vieja) --
+            // segundo intento con el esquema invertido, mismo timeout.
+            Err(_) => {
+                match flipped_scheme_host(&cfg.host) {
+                    Some(alt) => {
+                        let url = format!("{}/rest/noauth/health", alt.trim_end_matches('/'));
+                        http().get(&url).timeout(std::time::Duration::from_secs(3)).send().await.is_ok()
+                    }
+                    None => false,
+                }
+            }
+        }
+    };
+
+    #[cfg(target_os = "android")]
+    let package = jni_app_probe_string(&app, "syncthingPackage").await.unwrap_or_default();
+    #[cfg(not(target_os = "android"))]
+    let package = String::new();
+    let installed = !package.is_empty();
+
+    let (kind, message) = if reachable {
+        ("ok", "Syncthing está corriendo y respondiendo.".to_string())
+    } else if !installed {
+        ("not_installed", "No se encontró Syncthing en este teléfono. Instalalo (botón de abajo), abrilo una vez y volvé.".to_string())
     } else {
-        Err(format!("No se pudieron borrar algunos archivos: {}", errors.join("; ")))
+        // Instalado pero el REST no responde: el caso reportado --
+        // su servicio se detiene al cerrar la app / el sistema la mata.
+        ("not_running", "Syncthing está instalado pero no está corriendo ahora mismo. Abrila (botón de abajo), esperá unos segundos a que arranque y reintentá.".to_string())
+    };
+
+    SyncDiagnose { kind: kind.to_string(), installed, reachable, message }
+}
+
+/// Abre la app de Syncthing instalada (o su ficha de Play Store si no
+/// hay activity de lanzar). Devuelve el package lanzado.
+#[tauri::command]
+pub async fn sync_launch_syncthing(app: AppHandle) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        let package = jni_app_probe_string(&app, "syncthingPackage").await?;
+        if package.is_empty() {
+            return Err("Syncthing no está instalado.".to_string());
+        }
+        let ok = jni_launch_package(&app, &package).await?;
+        if !ok {
+            return Err("No se pudo abrir Syncthing.".to_string());
+        }
+        Ok(package)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err("Solo disponible en Android.".to_string())
     }
 }

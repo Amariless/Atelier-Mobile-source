@@ -8,6 +8,16 @@
 // de comandos granulares por operación -- el volumen de datos es chico
 // (prompts guardados a mano por el usuario) y esto evita duplicar en Rust
 // la lógica de "encontrar por id" que ya vive en el JS.
+//
+// NUEVO (auditoría -- hallazgo GRAVE): este módulo era la versión SIN los
+// guards que notes.rs/collections.rs sí tienen -- fs::write directo (no
+// atómico: un crash a mitad dejaba el JSON truncado) y lectura que
+// colapsaba corrupto a [] en silencio. La combinación era una cadena de
+// pérdida de datos: crash → JSON corrupto → la tool lo lee como vacío →
+// el próximo persistSaved escribe [] y BORRA todos los prompts guardados.
+// Ahora: escritura atómica vía storage::write_json y, ante un corrupto,
+// el original se RESGUARDA con quarantine antes de devolver vacío -- la
+// próxima escritura arranca de cero, pero nunca pisa los datos originales.
 use serde_json::Value;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
@@ -21,15 +31,21 @@ fn saved_path(app: &AppHandle) -> Result<PathBuf, String> {
 #[tauri::command]
 pub fn scene_prompts_list(app: AppHandle) -> Vec<Value> {
     let Ok(path) = saved_path(&app) else { return Vec::new() };
-    std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+    match crate::storage::read_json::<Vec<Value>>(&path) {
+        Ok(Some(items)) => items,
+        Ok(None) => Vec::new(),
+        // Corrupto: quarantine (rename a .corrupto-<ts>) y devolver vacío.
+        // El frontend cae en su catch → S.saved = [] → el próximo save
+        // escribe un archivo nuevo limpio; el original quedó resguardado.
+        Err(e) => {
+            crate::storage::quarantine_corrupt(&path, e);
+            Vec::new()
+        }
+    }
 }
 
 #[tauri::command]
 pub fn scene_prompts_save_all(app: AppHandle, items: Vec<Value>) -> Result<(), String> {
     let path = saved_path(&app)?;
-    let s = serde_json::to_string_pretty(&items).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())
+    crate::storage::write_json(&path, &items)
 }

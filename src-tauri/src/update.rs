@@ -228,15 +228,16 @@ pub async fn download_and_install_update(app: AppHandle, url: String) -> Result<
     // Mejor esfuerzo: borra el .apk descargado un rato después de haber
     // lanzado el instalador. No hay ninguna forma simple de saber "ya
     // terminó de instalarse" desde acá (eso requeriría un BroadcastReceiver
-    // de Android, código Kotlin de verdad) -- este delay le da tiempo de
-    // sobra al instalador del sistema para copiar lo que necesite de la
-    // URI content:// antes de que el archivo original desaparezca. Si el
-    // usuario tarda MUCHO en confiar/aceptar el diálogo de instalación,
-    // en el peor caso el instalador ya leyó el archivo y esto no rompe
-    // nada -- solo limpia el cache.
+    // de Android, código Kotlin de verdad). AUDITORÍA: 45 segundos era poco
+    // -- si el usuario tarda en conceder "Instalar apps desconocidas" (ahora
+    // el flujo lo manda a Ajustes, ver installer.rs) y aceptar el diálogo,
+    // la URI content:// dejaba de resolver y la instalación fallaba con
+    // "App no instalada" sin explicación. Ahora son 10 minutos y, además,
+    // cleanup_stale_update_apk() en lib.rs lo borra al próximo arranque de
+    // la app -- el nombre es fijo, así que nunca se acumulan copias.
     let cleanup_path = dest;
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(45)).await;
+        tokio::time::sleep(std::time::Duration::from_secs(10 * 60)).await;
         let _ = std::fs::remove_file(&cleanup_path);
     });
 

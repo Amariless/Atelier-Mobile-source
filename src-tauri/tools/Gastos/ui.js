@@ -79,6 +79,7 @@ registerRenderer("gastos", {
             S.editingId = null;
             const inCurrentMonth = S.month === monthStr(new Date());
             S.form = { kind: kind || "expense", amount: "", category: categoriesFor(kind || "expense")[0], note: "", date: inCurrentMonth ? todayStr() : `${S.month}-01` };
+            S.formInitial = JSON.stringify(S.form);
             renderView();
         }
 
@@ -86,6 +87,16 @@ registerRenderer("gastos", {
             S.view = "edit";
             S.editingId = item.id;
             S.form = { kind: item.kind || "expense", amount: String(item.amount), category: item.category, note: item.note, date: item.date };
+            S.formInitial = JSON.stringify(S.form);
+            renderView();
+        }
+
+        async function leaveEdit() {
+            if (JSON.stringify(S.form) !== S.formInitial) {
+                const ok = await ctx.confirmDialog({ title: "Descartar cambios", message: "Lo que escribiste no se guardó.", confirmLabel: "Descartar", cancelLabel: "Seguir editando", danger: true });
+                if (!ok) { renderView(); return; }
+            }
+            S.view = "list";
             renderView();
         }
 
@@ -108,7 +119,9 @@ registerRenderer("gastos", {
 
         async function deleteItem(id, ev) {
             ev.stopPropagation();
-            if (!confirm("¿Borrar este gasto?")) return;
+            const what = S.data.items.find(it => it.id === id)?.kind === "income" ? "ingreso" : "gasto";
+            const ok = await ctx.confirmDialog({ title: `Borrar ${what}`, message: `¿Borrar este ${what}?`, confirmLabel: "Borrar", danger: true });
+            if (!ok) return;
             try { await invoke("expenses_delete", { id }); } catch (e) { alert("Error: " + e); return; }
             await loadData();
         }
@@ -181,7 +194,42 @@ registerRenderer("gastos", {
 
             if (expenses.length) wrap.appendChild(renderBreakdown("Gastos por categoría", expenses, EXPENSE_COLORS));
             if (incomes.length) wrap.appendChild(renderBreakdown("Ingresos por categoría", incomes, INCOME_COLORS));
+
+            // F6 (Chart.js, vendor lazy): donut de gastos por categoría --
+            // complemento visual del desglose por barras (mismo dato, otra
+            // lectura). Se monta on-demand; si Chart.js no carga, se omite
+            // sin romper el resumen.
+            if (expenses.length) {
+                const donutBox = el("div", { className: "gs-breakdown-box" });
+                donutBox.appendChild(el("div", { className: "gs-breakdown-title", textContent: "Gastos por categoría (gráfico)" }));
+                const host = el("div", { className: "gs-donut-host" });
+                const canvas = el("canvas");
+                host.appendChild(canvas);
+                donutBox.appendChild(host);
+                wrap.appendChild(donutBox);
+                renderDonut(canvas, expenses, EXPENSE_COLORS);
+            }
             return wrap;
+        }
+
+        function renderDonut(canvas, items, colors) {
+            ctx.loadVendor("chart").then(() => {
+                if (!window.Chart) return;
+                const byCategory = {};
+                items.forEach(it => { byCategory[it.category] = (byCategory[it.category] || 0) + it.amount; });
+                const labels = Object.keys(byCategory);
+                const data = Object.values(byCategory);
+                const bg = labels.map(l => colors[l] || "#6c757d");
+                new window.Chart(canvas, {
+                    type: "doughnut",
+                    data: { labels, datasets: [{ data, backgroundColor: bg, borderWidth: 0 }] },
+                    options: {
+                        plugins: { legend: { position: "bottom", labels: { boxWidth: 10, padding: 10, font: { size: 11 } } } },
+                        cutout: "60%",
+                        animation: { duration: 400 },
+                    },
+                });
+            }).catch(() => {});
         }
 
         // NUEVO (pedido del usuario -- "si un mes pasado/futuro no tiene
@@ -292,7 +340,7 @@ registerRenderer("gastos", {
             const saveBtn = el("button", { className: "primary", textContent: "Guardar" });
             saveBtn.onclick = saveForm;
             const cancelBtn = el("button", { textContent: "Cancelar" });
-            cancelBtn.onclick = () => { S.view = "list"; renderView(); };
+            cancelBtn.onclick = leaveEdit;
             actions.append(saveBtn, cancelBtn);
             root.appendChild(actions);
         }
@@ -301,6 +349,7 @@ registerRenderer("gastos", {
             root.innerHTML = "";
             if (S.view === "list") renderList();
             else renderEdit();
+            ctx.syncBack(root, "gastos:edit", S.view === "edit", leaveEdit);
         }
 
         loadData();
@@ -308,7 +357,7 @@ registerRenderer("gastos", {
         // la tarjeta de esta tool en el Hub): consumePendingToolIntent()
         // (ver main.js) devuelve "new" una sola vez si se entró acá desde
         // ese botón -- abre el formulario de carga directo.
-        if (ctx.consumePendingToolIntent?.() === "new") openNew("expense");
+        if (ctx.consumePendingToolIntent?.("gastos") === "new") openNew("expense");
     },
     onOutput() {},
     onDone() {},

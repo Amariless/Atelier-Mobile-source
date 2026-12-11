@@ -165,7 +165,17 @@ pub async fn book_rename_file(app: AppHandle, path: String, new_name: String) ->
     }
     let old = PathBuf::from(&path);
     let parent = old.parent().ok_or("Ruta inválida")?;
-    let target = parent.join(&new_name);
+    // NUEVO (auditoría -- hallazgo GRAVE, path traversal): new_name venía
+    // crudo del IPC y `parent.join()` con una ruta ABSOLUTA ("C:\..." o
+    // "/data/...") la pisa entera -- se podía mover/renombrar cualquier
+    // archivo del teléfono. Mismo saneo que dl_rename_file (ahora helper
+    // común en storage.rs): sin separadores ni caracteres problemáticos no
+    // hay forma de escapar del directorio padre.
+    let safe_name = crate::storage::sanitize_filename(&new_name, "");
+    if safe_name.is_empty() {
+        return Err("El nombre no puede estar vacío.".to_string());
+    }
+    let target = parent.join(&safe_name);
     if target.exists() {
         return Err("Ya existe un archivo con ese nombre.".to_string());
     }
@@ -367,6 +377,19 @@ static IMG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"<img\b[^>]*/?>").unwrap()
 static TAG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"<[^>]+>").unwrap());
 static HEADING_RE: Lazy<Regex> = Lazy::new(|| RegexBuilder::new(r"<h[1-3][^>]*>(.*?)</h[1-3]>").dot_matches_new_line(true).build().unwrap());
 
+// NUEVO (auditoría -- hallazgo GRAVE, XSS con EPUB malicioso): el HTML de
+// capítulo viaja al webview con `invoke()` alcanzable -- un <iframe>, un
+// <object>, un atributo on* o un href="javascript:" de un EPUB hostil son
+// ejecución de código con acceso a TODO el IPC (borrar archivos, leer la
+// API key de Syncthing). El sanitizador DOMParser del frontend es la
+// defensa principal, pero es defense-in-depth: el backend también limpia
+// lo peor acá, por si mañana se inyecta el HTML por otro camino o el
+// sanitizador del frontend regresa.
+static NOSCRIPT_RE: Lazy<Regex> = Lazy::new(|| RegexBuilder::new(r"<noscript[^>]*>.*?</noscript>").dot_matches_new_line(true).build().unwrap());
+static DANGEROUS_TAG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(?i)</?(noscript|iframe|object|embed|meta|link|base|form|applet)\b[^>]*>"#).unwrap());
+static EVENT_ATTR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(?i)\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)"#).unwrap());
+static JS_SCHEME_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(?i)(\shref|\sxlink:href)\s*=\s*("|')?\s*javascript:[^"'>\s]*"#).unwrap());
+
 fn strip_tags(s: &str) -> String {
     TAG_RE.replace_all(s, "").to_string()
 }
@@ -377,6 +400,15 @@ fn clean_chapter_html(raw: &str) -> (String, Option<String>) {
     let cleaned = STYLE_RE.replace_all(&cleaned, "");
     let cleaned = SVG_RE.replace_all(&cleaned, "");
     let cleaned = IMG_RE.replace_all(&cleaned, "");
+    // NUEVO (ver comentario arriba): tags activos, <noscript> completo (su
+    // contenido se parsea distinto según scripting habilitado o no -- es el
+    // vector mXSS del sanitizador del frontend) y atributos/eventos peligrosos.
+    let cleaned = NOSCRIPT_RE.replace_all(&cleaned, "");
+    let cleaned = DANGEROUS_TAG_RE.replace_all(&cleaned, "");
+    let cleaned = EVENT_ATTR_RE.replace_all(&cleaned, "");
+    // OJO: r##"..."## (doble hash) -- el reemplazo en sí contiene `"#"`,
+    // que terminaría un raw string r#"..."# antes de tiempo.
+    let cleaned = JS_SCHEME_RE.replace_all(&cleaned, r##" href="#"##);
 
     let chapter_title = HEADING_RE.captures(&cleaned).map(|c| strip_tags(&c[1]).trim().to_string()).filter(|s| !s.is_empty());
 

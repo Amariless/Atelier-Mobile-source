@@ -117,8 +117,9 @@
    se note que es tocable (a diferencia de los 3 puntitos, que van solos). */
 .dl-preview-btn {
   flex: 0 0 auto;
-  width: 34px;
-  height: 34px;
+  width: 48px;
+  height: 48px;
+  padding: 0;
   border-radius: 50%;
   background: var(--surface-alt);
   border: none;

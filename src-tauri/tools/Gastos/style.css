@@ -145,3 +145,6 @@
    no llega hasta acá. */
 .sm-row-actions { display: flex; gap: 8px; }
 .sm-row-actions button { flex: 1; }
+
+/* F6: donut de Chart.js */
+.gs-donut-host { width: 100%; max-width: 260px; margin: 4px auto; }
