@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Reemplaza al placeholder usesCleartextTraffic del build.gradle.kts
-     (que el build --debug forzaba a "true" en TODO el proceso, una de las
+     (que el build —debug forzaba a "true" en TODO el proceso, una de las
      razones por las que se publicaba un APK debuggable). La app tiene una
      sola razón legítima para hablar HTTP en claro: la API REST local de
-     Syncthing-Android (http://127.0.0.1:8384 -- su certificado real es
+     Syncthing-Android (http://127.0.0.1:8384 — su certificado real es
      autofirmado, ver tls.rs, y el puerto vive en el propio teléfono, sin
      red de por medio). Todo lo demás (GitHub, Open-Meteo, yt-dlp) va por
      https estricto. Los domain-config aceptan IP literales (mismo patrón

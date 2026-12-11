@@ -34,7 +34,7 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <!-- NUEVO (F2 del rediseño): micro-vibraciones (HapticsBridge.kt,
-         haptic.rs) en acciones clave -- favoritos con long-press,
+         haptic.rs) en acciones clave — favoritos con long-press,
          confirmaciones destructivas, fin de fase del Pomodoro. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
@@ -147,7 +147,7 @@
                  (links compartidos por navegadores, YouTube, etc.) la app
                  ahora recibe imágenes y archivos, y shares MÚLTIPLES. Los
                  dos activity-alias separados porque Android no permite
-                 mezclar SEND y SEND_MULTIPLE en un mismo intent-filter --
+                 mezclar SEND y SEND_MULTIPLE en un mismo intent-filter —
                  así aparecen como dos entradas distintas en el share sheet
                  pero caen en el mismo captureShareIntent(). -->
             <intent-filter>
