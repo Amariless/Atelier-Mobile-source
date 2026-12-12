@@ -24,7 +24,7 @@
 .sm-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   padding: 12px;
   display: flex;
   align-items: center;
@@ -51,9 +51,9 @@
   padding: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
 }
-.sm-qr-wrap svg { width: 200px; height: 200px; border-radius: 8px; }
+.sm-qr-wrap svg { width: 200px; height: 200px; border-radius: var(--radius-sm); }
 .sm-qr-id { font-family: monospace; font-size: .72rem; color: var(--text-muted); word-break: break-all; text-align: center; margin: 0; }
 
 .sm-section { display: flex; flex-direction: column; gap: 8px; }
@@ -127,7 +127,7 @@
   padding: 8px 10px;
 }
 .sm-variant-info { min-width: 0; }
-.sm-variant-info > div:first-child { font-weight: 600; font-size: .84rem; }
+.sm-variant-info > div:first-child { font-weight: 600; font-size: .85rem; }
 .sm-variant-sub {
   font-size: .72rem;
   color: var(--text-muted);

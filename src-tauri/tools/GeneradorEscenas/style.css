@@ -17,7 +17,7 @@
   font-size: .82rem;
   border-radius: 10px;
 }
-.sg-tab.active { background: var(--accent, #f2a71b); color: var(--on-accent); border-color: transparent; font-weight: 700; }
+.sg-tab.active { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; }
 
 .sg-opt-toggle {
   background: transparent;
@@ -33,7 +33,7 @@
   gap: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   padding: 14px;
 }
 .sg-ctrl-block { display: flex; flex-direction: column; gap: 6px; }
@@ -51,9 +51,9 @@
   flex: 1;
   padding: 8px;
   font-size: .85rem;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
-.sg-count-btn.active { background: var(--accent, #f2a71b); color: var(--on-accent); font-weight: 700; border-color: transparent; }
+.sg-count-btn.active { background: var(--accent); color: var(--on-accent); font-weight: 700; border-color: transparent; }
 
 .sg-options select {
   width: 100%;
@@ -62,11 +62,11 @@
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font-size: .88rem;
+  font-size: .85rem;
 }
 
 .sg-checks { display: flex; flex-direction: column; gap: 8px; }
-.sg-check { display: flex; align-items: center; gap: 8px; font-size: .84rem; }
+.sg-check { display: flex; align-items: center; gap: 8px; font-size: .85rem; }
 .sg-check input { width: 17px; height: 17px; }
 .sg-check-icon { display: flex; color: var(--text-muted); }
 
@@ -97,7 +97,7 @@
 .sg-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -106,7 +106,7 @@
 .sg-banner {
   font-size: .72rem;
   font-weight: 700;
-  color: var(--accent, #f2a71b);
+  color: var(--accent);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -120,7 +120,7 @@
   font-size: .72rem;
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: var(--radius-pill);
   padding: 3px 9px;
   color: var(--text-muted);
 }
@@ -129,7 +129,7 @@
 .sg-hex-chip {
   width: 26px;
   height: 26px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   padding: 0;
 }

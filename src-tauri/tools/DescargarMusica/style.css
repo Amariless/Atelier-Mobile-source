@@ -20,17 +20,17 @@
   padding: 9px 4px;
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
   font-size: .85rem;
   font-weight: 600;
 }
-.dl-tab--active { background: var(--accent, #0ea5e9); border-color: transparent; color: var(--on-accent); }
+.dl-tab--active { background: var(--accent); border-color: transparent; color: var(--on-accent); }
 
 .dl-mode-swap {
   background: transparent;
   border: none;
-  color: var(--accent, #0ea5e9);
+  color: var(--accent);
   font-size: .82rem;
   padding: 2px;
   text-align: center;
@@ -72,13 +72,13 @@
   padding: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
 }
 .dl-item-thumb {
   flex: 0 0 auto;
   width: 44px;
   height: 44px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface-alt);
   color: var(--text-muted);
   display: flex;
@@ -123,7 +123,7 @@
   border-radius: 50%;
   background: var(--surface-alt);
   border: none;
-  color: var(--accent, #0ea5e9);
+  color: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -177,7 +177,7 @@
   width: calc(100% - 40px);
   max-width: 400px;
   background: var(--surface);
-  border-radius: var(--radius-lg, 16px);
+  border-radius: var(--radius-lg);
   padding: 18px;
   display: flex;
   flex-direction: column;
@@ -198,7 +198,7 @@
 .dl-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   padding: 12px;
   display: flex;
   gap: 12px;
@@ -206,7 +206,7 @@
 .dl-thumb {
   width: 84px;
   height: 84px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   object-fit: cover;
   flex: 0 0 auto;
   background: var(--bg);
@@ -214,7 +214,7 @@
 .dl-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .dl-meta input {
   width: 100%;
-  font-size: .88rem;
+  font-size: .85rem;
 }
 .dl-title-inp { font-weight: 700; }
 .dl-sub { margin: 2px 0 0; font-size: .76rem; color: var(--text-muted); }
@@ -226,18 +226,18 @@
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font-size: .88rem;
+  font-size: .85rem;
 }
 
 .dl-progress {
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--border);
   overflow: hidden;
 }
 .dl-progress-bar {
   height: 100%;
-  background: var(--accent, #f2a71b);
+  background: var(--accent);
   transition: width .2s ease;
 }
 
