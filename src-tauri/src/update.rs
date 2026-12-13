@@ -150,8 +150,13 @@ pub async fn download_and_install_update(app: AppHandle, url: String) -> Result<
     // llegan como "browser_download_url" de este mismo repo de GitHub (ver
     // check_for_update más arriba) -- se exige ese mismo prefijo antes de
     // pedir nada por red.
-    const ALLOWED_PREFIX: &str = "https://github.com/Amariless/atelier-mobile-releases/";
-    if !url.starts_with(ALLOWED_PREFIX) {
+    // Se aceptan el nombre actual del repo y el que tendrá cuando se renombre
+    // a "Atelier-Mobile", para que esta versión pueda seguir actualizándose.
+    const ALLOWED_PREFIXES: [&str; 2] = [
+        "https://github.com/Amariless/atelier-mobile-releases/",
+        "https://github.com/Amariless/Atelier-Mobile/",
+    ];
+    if !ALLOWED_PREFIXES.iter().any(|p| url.starts_with(p)) {
         return Err("URL de actualización no permitida.".to_string());
     }
 
