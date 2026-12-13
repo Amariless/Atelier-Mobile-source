@@ -30,3 +30,12 @@ dist-ssr
 # desde la sesión de IA, no estos scripts locales.
 release.ps1
 upload.ps1
+
+# Local tooling and notes
+graphify-out/
+CLAUDE.md
+.claude/
+.impeccable/
+desktop.ini
+PLAN.md
+.continue/
