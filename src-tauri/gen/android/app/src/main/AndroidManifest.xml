@@ -38,6 +38,14 @@
          confirmaciones destructivas, fin de fase del Pomodoro. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- NUEVO (aviso del Pomodoro, PomodoroAlert.kt): notificación al
+         terminar cada fase y alarma exacta para que llegue con la pantalla
+         apagada. USE_EXACT_ALARM (Android 13+) se concede al instalar;
+         SCHEDULE_EXACT_ALARM cubre Android 12. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
@@ -173,5 +181,6 @@
             android:name="android.support.FILE_PROVIDER_PATHS"
             android:resource="@xml/file_paths" />
         </provider>
+        <receiver android:name=".PomodoroReceiver" android:exported="false" />
     </application>
 </manifest>

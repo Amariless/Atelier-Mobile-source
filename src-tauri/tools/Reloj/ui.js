@@ -352,9 +352,30 @@ registerRenderer("reloj", {
             }
         }
 
+        // Aviso nativo (PomodoroAlert.kt): el temporizador de acá es JS y
+        // Android lo pausa con la pantalla apagada, así que al empezar cada
+        // fase se programa una alarma del sistema que avisa aunque la app
+        // esté en segundo plano. Es "best effort": si falla, el Pomodoro
+        // sigue funcionando igual.
+        function scheduleAlert() {
+            const p = S.pomodoro;
+            const [title, body] = p.phase === "work"
+                ? ["Hora de descansar", "Terminó tu sesión de trabajo."]
+                : ["Volvé al trabajo", "Terminó el descanso."];
+            if (!S.notificationsAsked) {
+                S.notificationsAsked = true;
+                invoke("pomodoro_alert", { action: "permission" }).catch(() => {});
+            }
+            invoke("pomodoro_alert", { action: "schedule", atMs: p.phaseEndAt, title, body }).catch(() => {});
+        }
+        function cancelAlert() {
+            invoke("pomodoro_alert", { action: "cancel" }).catch(() => {});
+        }
+
         function onPhaseComplete() {
             const p = S.pomodoro;
             const wasWork = p.phase === "work";
+            cancelAlert(); // la interfaz ya está avisando (sonido y vibración)
             playBeep();
             nextPhase();
             p.phaseEndAt = null;
@@ -421,11 +442,13 @@ registerRenderer("reloj", {
             p.running = true;
             if (p.tickHandle) clearInterval(p.tickHandle);
             p.tickHandle = setInterval(pmTick, 250);
+            scheduleAlert();
             render();
         }
 
         function pausePomodoro() {
             const p = S.pomodoro;
+            cancelAlert();
             p.remainingMsPaused = remainingMs();
             p.phaseEndAt = null;
             p.running = false;
@@ -451,6 +474,7 @@ registerRenderer("reloj", {
 
         function resetPomodoro() {
             const p = S.pomodoro;
+            cancelAlert();
             if (p.tickHandle) { clearInterval(p.tickHandle); p.tickHandle = null; }
             p.phase = "work";
             p.cyclesCompleted = 0;
@@ -462,6 +486,7 @@ registerRenderer("reloj", {
 
         function skipPomodoro() {
             const p = S.pomodoro;
+            cancelAlert();
             if (p.tickHandle) { clearInterval(p.tickHandle); p.tickHandle = null; }
             nextPhase();
             p.phaseEndAt = null;

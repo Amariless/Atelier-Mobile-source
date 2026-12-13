@@ -3,6 +3,7 @@ package com.alejo.toolsmobile
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
@@ -209,6 +210,32 @@ class MainActivity : TauriActivity() {
         }
         val text = intent.getStringExtra(Intent.EXTRA_TEXT)
         ShareBridge.enqueue(text, appLabel, files)
+      }
+    }
+  }
+
+  // La interfaz ya avisa sola cuando la app está visible; la notificación
+  // del Pomodoro (PomodoroAlert.kt) solo sale si no lo está.
+  override fun onStart() {
+    super.onStart()
+    PomodoroAlert.inForeground = true
+  }
+
+  override fun onStop() {
+    PomodoroAlert.inForeground = false
+    super.onStop()
+  }
+
+  /// Llamado por JNI desde pomodoro.rs: en Android 13+ las notificaciones
+  /// requieren permiso en tiempo de ejecución. Si ya está concedido (o la
+  /// versión no lo exige) no hace nada.
+  fun requestNotificationPermission() {
+    if (Build.VERSION.SDK_INT >= 33 &&
+      checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) {
+      runOnUiThread {
+        try { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4711) }
+        catch (_: Exception) {}
       }
     }
   }

@@ -40,6 +40,7 @@ mod haptic;
 mod installer;
 mod links;
 mod notes;
+mod pomodoro;
 mod pdf;
 mod push;
 mod scanner;
@@ -270,6 +271,8 @@ pub fn run() {
             storage::sync_request_storage_permission,
             // Haptics (F2 del rediseño: micro-vibraciones de ui-kit.js)
             haptic::haptic_feedback,
+            // Aviso nativo al terminar una fase del Pomodoro
+            pomodoro::pomodoro_alert,
             // Share unificado (F4: selector global de "qué hago con esto")
             share::share_take_pending_all,
             share::share_read_file_as_data_url,
