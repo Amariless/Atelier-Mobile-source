@@ -30,7 +30,7 @@ Cuatro cosas que juntas no ofrece una app de utilidades corriente:
 - Cada herramienta es una carpeta en `src-tauri/tools/<Id>/` con `tool.json`, `ui.js` y `style.css` opcionales, y el shell las descubre solas.
 - Las herramientas se agrupan en tres pilares (Conecta, Productividad, Creativa) más Favoritos; Configuración va siempre al final.
 - Se actualiza desde la propia app ("Buscar actualización"), que baja el APK del release público y verifica su sha256.
-- El código es privado (`Amariless/atelier-mobile`); solo los releases son públicos.
+- El código es abierto (MIT, `Amariless/Atelier-Mobile-source`); los APK se publican en `Amariless/atelier-mobile-releases`.
 
 ## Capabilities and Constraints
 

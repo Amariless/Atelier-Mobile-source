@@ -2,7 +2,7 @@
 //
 // No hay Play Store de por medio -- las releases viven en el repo público
 // https://github.com/Amariless/atelier-mobile-releases (el código
-// fuente está en un repo privado aparte) para que esto funcione SIN
+// fuente está en Atelier-Mobile-source) para que esto funcione SIN
 // token embebido en la app (un token de verdad no se puede esconder de
 // forma segura dentro de un .apk que cualquiera puede descompilar).
 //
