@@ -29,6 +29,30 @@
 let S = null;
 const PHASE_LABEL = { work: "Trabajo", short_break: "Descanso corto", long_break: "Descanso largo" };
 
+// NUEVO (auditoría -- hallazgo MEDIO, "el sonido del Pomodoro probablemente
+// nunca suena"): antes playBeep() creaba un AudioContext NUEVO en cada
+// llamada -- y como el fin de fase lo dispara un timer (sin gesto del
+// usuario de por medio), en Android WebView ese contexto nace en estado
+// "suspended" y no produce sonido: solo vibraba. La solución estándar es
+// crear UN contexto compartido y hacer resume() durante el primer gesto
+// real del usuario (el tap en "Empezar") -- a partir de ahí queda
+// desbloqueado y los beeps del timer sí suenan.
+let sharedAudioCtx = null;
+
+function ensureAudioCtx() {
+    try {
+        if (!sharedAudioCtx) {
+            const Ctor = window.AudioContext || window.webkitAudioContext;
+            if (!Ctor) return null;
+            sharedAudioCtx = new Ctor();
+        }
+        if (sharedAudioCtx.state === "suspended") {
+            sharedAudioCtx.resume().catch(() => {});
+        }
+    } catch (e) { /* Web Audio no disponible -- no es crítico */ }
+    return sharedAudioCtx;
+}
+
 function phaseDurationMs(phase) {
     const p = S.pomodoro;
     const mins = phase === "work" ? p.config.workMinutes
@@ -297,7 +321,11 @@ registerRenderer("reloj", {
         function playBeep() {
             if (!S.pomodoro.config.soundEnabled) return;
             try {
-                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                // Contexto compartido (resume() ya ocurrió en el gesto de
+                // "Empezar", ver ensureAudioCtx a nivel de módulo) -- acá
+                // solo se re-verifica por si quedó suspendido igual.
+                const ctx = ensureAudioCtx();
+                if (!ctx) return;
                 [0, 0.18].forEach((delay, i) => {
                     const osc = ctx.createOscillator();
                     const gain = ctx.createGain();
@@ -324,18 +352,52 @@ registerRenderer("reloj", {
             }
         }
 
+        // Aviso nativo (PomodoroAlert.kt): el temporizador de acá es JS y
+        // Android lo pausa con la pantalla apagada, así que al empezar cada
+        // fase se programa una alarma del sistema que avisa aunque la app
+        // esté en segundo plano. Es "best effort": si falla, el Pomodoro
+        // sigue funcionando igual.
+        function scheduleAlert() {
+            const p = S.pomodoro;
+            const [title, body] = p.phase === "work"
+                ? ["Hora de descansar", "Terminó tu sesión de trabajo."]
+                : ["Volvé al trabajo", "Terminó el descanso."];
+            if (!S.notificationsAsked) {
+                S.notificationsAsked = true;
+                invoke("pomodoro_alert", { action: "permission" }).catch(() => {});
+            }
+            invoke("pomodoro_alert", { action: "schedule", atMs: p.phaseEndAt, title, body }).catch(() => {});
+        }
+        function cancelAlert() {
+            invoke("pomodoro_alert", { action: "cancel" }).catch(() => {});
+        }
+
         function onPhaseComplete() {
             const p = S.pomodoro;
+            const wasWork = p.phase === "work";
+            cancelAlert(); // la interfaz ya está avisando (sonido y vibración)
             playBeep();
             nextPhase();
             p.phaseEndAt = null;
             p.remainingMsPaused = null;
+            if (wasWork) celebratePomodoro();
             if (p.config.autoStart) {
                 startPomodoro();
             } else {
                 p.running = false;
                 render();
             }
+        }
+
+        // F6 (canvas-confetti, vendor lazy): celebración sutil al terminar
+        // una sesión de trabajo. No bloquea el flujo (best-effort).
+        function celebratePomodoro() {
+            try {
+                ctx.loadVendor("confetti").then(() => {
+                    if (!window.confetti) return;
+                    window.confetti({ particleCount: 60, spread: 70, origin: { y: 0.75 }, scalar: 0.9 });
+                }).catch(() => {});
+            } catch (e) { /* sin confetti */ }
         }
 
         function pmTick() {
@@ -350,23 +412,26 @@ registerRenderer("reloj", {
             // se reconstruía todo el DOM del Pomodoro 4 veces por segundo en
             // segundo plano indefinidamente.
             if (S.tab !== "pomodoro" || area.style.display === "none") return;
-            if (S.pomodoro.showSettings) {
-                // NUEVO (auditoría -- hallazgo MEDIO #3): con los ajustes
-                // abiertos, un render() completo cada 250ms recreaba los
-                // <input> de esta sección -- el usuario no podía escribir un
-                // número de más de un dígito porque el campo perdía el foco
-                // en cada tick. Se actualiza el tiempo/barra por referencia
-                // en vez de reconstruir el árbol.
-                const timeEl = root.querySelector(".pm-time");
-                const barEl = root.querySelector(".pm-bar-fill");
-                if (timeEl) timeEl.textContent = fmtTime(remainingMs());
-                if (barEl) {
-                    const pct = 100 - (remainingMs() / phaseDurationMs(S.pomodoro.phase)) * 100;
-                    barEl.style.width = `${Math.min(100, Math.max(0, pct)).toFixed(1)}%`;
-                }
-                return;
+            // NUEVO (auditoría -- el mismo fix que ya existía SOLO para el
+            // caso "ajustes abiertos", generalizado): un render() COMPLETO
+            // cada 250ms mientras el timer corre destruía y recreaba el DOM
+            // -- un tap cuyo pointerdown/up caía a ambos lados de un tick
+            // perdía el target (el click no llegaba al botón) y el estado
+            // interno de enableTabSwipe (listeners del body viejo) se
+            // perdía en cada reconstrucción, rompiendo el swipe entre
+            // pestañas. Actualizar por referencia solo lo que cambia con el
+            // tiempo (tiempo y barra) deja el resto del árbol -- botones,
+            // swipes, foco -- intacto. Los cambios ESTRUCTURALES (fase
+            // nueva, botones pausar/empezar, ciclos) siguen renderizando
+            // completo, pero solo desde eventos puntuales (onPhaseComplete,
+            // start/pause/reset), no 4 veces por segundo.
+            const timeEl = root.querySelector(".pm-time");
+            const barEl = root.querySelector(".pm-bar-fill");
+            if (timeEl) timeEl.textContent = fmtTime(remainingMs());
+            if (barEl) {
+                const pct = 100 - (remainingMs() / phaseDurationMs(S.pomodoro.phase)) * 100;
+                barEl.style.width = `${Math.min(100, Math.max(0, pct)).toFixed(1)}%`;
             }
-            render();
         }
 
         function startPomodoro() {
@@ -377,11 +442,13 @@ registerRenderer("reloj", {
             p.running = true;
             if (p.tickHandle) clearInterval(p.tickHandle);
             p.tickHandle = setInterval(pmTick, 250);
+            scheduleAlert();
             render();
         }
 
         function pausePomodoro() {
             const p = S.pomodoro;
+            cancelAlert();
             p.remainingMsPaused = remainingMs();
             p.phaseEndAt = null;
             p.running = false;
@@ -407,6 +474,7 @@ registerRenderer("reloj", {
 
         function resetPomodoro() {
             const p = S.pomodoro;
+            cancelAlert();
             if (p.tickHandle) { clearInterval(p.tickHandle); p.tickHandle = null; }
             p.phase = "work";
             p.cyclesCompleted = 0;
@@ -418,6 +486,7 @@ registerRenderer("reloj", {
 
         function skipPomodoro() {
             const p = S.pomodoro;
+            cancelAlert();
             if (p.tickHandle) { clearInterval(p.tickHandle); p.tickHandle = null; }
             nextPhase();
             p.phaseEndAt = null;
@@ -484,7 +553,13 @@ registerRenderer("reloj", {
 
             const actions = el("div", { className: "pm-actions" });
             const toggleBtn = el("button", { className: "primary", textContent: p.running ? "Pausar" : "Empezar" });
-            toggleBtn.onclick = () => p.running ? pausePomodoro() : startPomodoro();
+            toggleBtn.onclick = () => {
+                if (p.running) { pausePomodoro(); return; }
+                // Gesto real del usuario: acá (y solo acá) se desbloquea el
+                // AudioContext para que el beep de fin de fase suene.
+                ensureAudioCtx();
+                startPomodoro();
+            };
             const skipBtn = el("button", { textContent: "Saltar fase" });
             skipBtn.onclick = skipPomodoro;
             const resetBtn = el("button", { textContent: "Reiniciar" });

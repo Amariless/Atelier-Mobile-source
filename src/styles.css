@@ -1,4 +1,4 @@
-/* styles.css — shell de Alejo Tools Mobile.
+/* styles.css — shell de Atelier.
  *
  * Rediseño visual completo enfocado en una experiencia móvil nativa.
  * - Variables de color adaptadas (estilo iOS/Android modernos).
@@ -14,34 +14,51 @@
   --surface-alt: #e5e5ea;
   --surface-hover: #fcfcfc;
   --text: #000000;
-  --text-muted: #6e6e73;
+  --text-muted: #636368;
   --border: rgba(60, 60, 67, 0.12);
-  --accent: #007aff;
-  --accent-soft: rgba(0, 122, 255, 0.15);
+  --accent: #0064d2;
+  --accent-soft: rgba(0, 100, 210, 0.14);
   --accent-text: #ffffff;
   --success: #1a7431;
-  --error: #ff3b30;
+  --error: #c8001a;
   --warning: #b25900;
+  --on-accent: #ffffff;
 
-  /* NUEVO (tema por pilares, propuesta de diseño aprobada): variante de
-     TEXTO de cada acento de pilar -- para texto directo sobre --bg/--surface
-     hace falta más contraste que el hex "de badge" (relleno sólido + ícono
-     blanco encima, ver src/icons.js:PILLAR_BADGE_COLOR, que no depende del
-     tema). Mismo criterio AA ya usado para el resto de la paleta. */
-  --pillar-connect: #0F92AE;
-  --pillar-product: #1F8D63;
-  --pillar-create:  #C9791E;
-  --pillar-create2: #7857D1;
+  /* NUEVO (F2 -- sistema de diseño): tokens que faltaban para componentes
+     comunes. --surface-sunken: superficie MÁS profunda que el fondo (pozos
+     de inputs, tracks, canvas de herramientas) -- antes cada tool inventaba
+     su propio color. --canvas: fondo del lienzo de dibujo (que puede seguir
+     siendo claro en modo oscuro, pero ENMARCADO con este token). */
+  --surface-sunken: #e9e9ee;
+  --canvas: #ffffff;
 
+  /* Escala de radios real (de 3 usos): sm para controles chicos, md para
+     tarjetas/filas/inputs, lg para contenedores grandes, pill para chips.
+     Los "12px duros" que aparecían en las tools mapean a --radius-md. */
   --radius-sm: 10px;
   --radius-md: 16px;
   --radius-lg: 24px;
+  --radius-pill: 999px;
 
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.12);
 
   --ease: cubic-bezier(0.25, 1, 0.5, 1);
+  /* Duración estándar de transiciones de UI (dos únicas): media para
+     cambios de estado, larga para entradas/salidas de sheets y vistas. */
+  --dur-1: 0.2s;
+  --dur-2: 0.45s;
+
+  /* NUEVO (tema por pilares, propuesta de diseño aprobada): variante de
+     TEXTO de cada acento de pilar -- para texto directo sobre --bg/--surface
+     hace falta más contraste que el hex "de badge" (relleno sólido + ícono
+     blanco encima, ver src/icons.js:PILLAR_BADGE_COLOR, que no depende del
+     tema). Mismo criterio AA ya usado para el resto de la paleta. */
+  --pillar-connect: #0A7189;
+  --pillar-product: #1A7552;
+  --pillar-create:  #96580F;
+  --pillar-create2: #7857D1;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -55,7 +72,17 @@
     --border: rgba(235, 235, 245, 0.15);
     --accent: #0a84ff;
     --accent-soft: rgba(10, 132, 255, 0.2);
-    --accent-text: #ffffff;
+    --accent-text: #000000;
+    /* NUEVO (F2): variantes oscuras de los colores semánticos -- antes NO
+       existían y --success (#1a7431, verde bosque) quedaba ilegible sobre
+       negro (lo usan Gastos para ingresos y Reloj para descansos). Valores
+       de la paleta de sistema de iOS en modo oscuro. */
+    --success: #30d158;
+    --warning: #ff9f0a;
+    --error: #ff453a;
+    --on-accent: #000000;
+    --surface-sunken: #0d0d0f;
+    --canvas: #ffffff;
     --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.2);
     --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
     --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6);
@@ -103,20 +130,35 @@ body {
    una herramienta a pantalla completa, mismo criterio que #app-bar-back. */
 #pillar-tabbar {
   flex: 0 0 auto;
+  position: relative;
   display: flex;
   gap: 2px;
   padding: 6px calc(6px + env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) calc(6px + env(safe-area-inset-left, 0px));
-  background: rgba(255, 255, 255, 0.75);
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-top: 1px solid var(--border);
   order: 3;
 }
-@media (prefers-color-scheme: dark) {
-  #pillar-tabbar { background: rgba(28, 28, 30, 0.75); }
-}
 #pillar-tabbar.hidden { display: none; }
+/* NUEVO (F2 -- motion premium): indicador deslizante de la tab activa.
+   Un solo elemento que se mueve con GSAP (movePillarIndicator en
+   main.js) -- antes solo cambiaba el color del texto y no había noción
+   de "movimiento" entre tabs. */
+.pillar-indicator {
+  position: absolute;
+  top: 6px;
+  bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  width: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  z-index: 0;
+  pointer-events: none;
+}
 .pillar-tab {
+  position: relative;
+  z-index: 1;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -126,7 +168,7 @@ body {
   background: transparent;
   border-radius: var(--radius-sm);
   color: var(--text-muted);
-  font-size: .68rem;
+  font-size: .75rem;
   font-weight: 600;
   box-shadow: none;
 }
@@ -145,19 +187,13 @@ body {
   align-items: center;
   gap: 12px;
   padding: calc(env(safe-area-inset-top, 0px) + 16px) 20px 16px;
-  background: rgba(255, 255, 255, 0.75);
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--border);
   position: relative;
   z-index: 10;
   transition: transform 0.3s var(--ease);
-}
-
-@media (prefers-color-scheme: dark) {
-  #app-bar {
-    background: rgba(28, 28, 30, 0.75);
-  }
 }
 
 #app-bar-back, #app-bar-settings {
@@ -198,9 +234,11 @@ body {
   margin: 2px 0 0;
   font-size: .8rem;
   color: var(--text-muted);
-  white-space: nowrap;
+  line-height: 1.3;
+  /* Dos líneas: para quien abre la herramienta por primera vez, esta frase
+     es lo que explica qué hace. */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .tool-badge {
@@ -236,7 +274,7 @@ body {
   align-items: center;
   gap: 10px;
   padding: 0 14px;
-  height: 46px;
+  height: 48px;
   background: var(--surface-alt);
   border-radius: var(--radius-md);
 }
@@ -244,6 +282,7 @@ body {
 #hub-search-icon svg { width: 18px; height: 18px; }
 #hub-search {
   flex: 1;
+  align-self: stretch;
   border: none;
   background: transparent;
   padding: 0;
@@ -262,7 +301,13 @@ body {
 
 .hub-bento-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, 1fr) en vez de 1fr: sin el 0, un título largo con
+     white-space:nowrap (ver .hub-card-title) estira la columna más allá
+     del viewport -- el min-width "auto" de un grid item deja que el
+     contenido fije el ancho mínimo de la pista. Bug real visto en el
+     preview: "Lector de Documentos"/"Creador de Texturas" se salían de
+     pantalla. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
 }
 .hub-section-lbl {
@@ -287,7 +332,9 @@ body {
   text-align: left;
   box-shadow: var(--shadow-sm);
   min-height: 96px;
+  min-width: 0; /* ver comentario en .hub-bento-grid */
   cursor: pointer;
+  overflow: hidden;
 }
 .hub-card:active { transform: scale(.96); background: var(--surface-hover); }
 .hub-card--wide { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
@@ -313,7 +360,7 @@ body {
 .hub-card-action {
   flex-shrink: 0;
   padding: 8px 10px;
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface-alt);
   color: var(--text);
@@ -322,7 +369,7 @@ body {
 }
 .hub-card-action:active { background: var(--surface-hover); }
 .hub-card-icon {
-  width: 30px; height: 30px; border-radius: 9px;
+  width: 30px; height: 30px; border-radius: var(--radius-sm);
   display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
 }
 /* NUEVO (favoritos elegidos por el usuario): estrella chica flotando en la
@@ -331,14 +378,13 @@ body {
    .hub-card-actions, que sí ocupa una fila entera). */
 .hub-card { position: relative; }
 .hub-card-fav {
-  position: absolute; top: 8px; right: 8px;
-  width: 26px; height: 26px; border-radius: 50%;
+  position: absolute; top: 4px; right: 4px;
+  width: 48px; height: 48px; padding: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   background: transparent; border: none; color: var(--text-muted);
 }
 .hub-card-fav:active { background: var(--surface-hover); }
 .hub-card-fav.is-favorite { color: #F5A623; }
-.hub-card:has(.hub-card-fav) .hub-card-title { padding-right: 22px; }
 
 /* NUEVO (pedido del usuario -- menú de favoritos al mantener presionado,
    ver attachLongPress/openFavoriteMenu en main.js): backdrop transparente
@@ -351,8 +397,8 @@ body {
   min-width: 200px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md, 12px);
-  box-shadow: var(--shadow-md, 0 8px 24px rgba(0,0,0,.2));
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
   overflow: hidden;
 }
 .fav-menu-item {
@@ -364,11 +410,23 @@ body {
 }
 .fav-menu-item:active { background: var(--surface-hover); }
 .hub-card-icon svg { width: 16px; height: 16px; color: #fff; }
-.hub-card-title { font-size: .92rem; font-weight: 700; letter-spacing: -.01em; }
+/* NUEVO (pedido del usuario -- "cajas desordenadas con tamaños raros"):
+   el título de una tarjeta compacta ahora SIEMPRE es una sola línea con
+   ellipsis. Antes los títulos largos envolvían a 2-3 líneas y la fila del
+   grid crecía con el nombre más largo -- dos tarjetas vecinas de la misma
+   herramienta parecían de tamaños distintos según el largo del nombre. */
+.hub-card-title {
+  font-size: .92rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.25;
+  /* Dos líneas reservadas: el nombre entra entero y las tarjetas siguen
+     midiendo todas lo mismo. */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  min-height: 2.5em; overflow: hidden;
+  max-width: 100%;
+}
 .hub-card-sub { font-size: .76rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .hub-card--wide .hub-card-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .hub-card--wide .hub-card-text { min-width: 0; }
-.hub-card--wide .hub-card-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hub-card--wide .hub-card-title { display: block; min-height: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hub-card-ring {
   width: 34px; height: 34px; border-radius: 50%; flex: 0 0 auto;
   background: conic-gradient(var(--ring-color, var(--accent)) calc(var(--ring-pct, 0) * 1%), var(--surface-alt) 0);
@@ -392,7 +450,7 @@ body {
 }
 #category-title .ct-icon { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
 #category-title .ct-icon svg { width: 18px; height: 18px; color: #fff; }
-#category-title .ct-text-name { font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em; }
+#category-title .ct-text-name { font-size: 1.15rem; font-weight: 700; letter-spacing: -.01em; }
 #category-title .ct-text-count { font-size: .8rem; color: var(--text-muted); }
 
 #category-list, #hub-search-results {
@@ -421,7 +479,7 @@ body {
   transition: transform .2s var(--ease), background-color .2s var(--ease);
 }
 .list-row:active { transform: scale(.98); background: var(--surface-hover); }
-.list-row-icon { width: 40px; height: 40px; border-radius: 11px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.list-row-icon { width: 40px; height: 40px; border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
 .list-row-icon svg { width: 20px; height: 20px; color: #fff; }
 .list-row-text { flex: 1; min-width: 0; }
 .list-row-name { font-size: .98rem; font-weight: 700; letter-spacing: -.01em; }
@@ -527,15 +585,25 @@ button {
   transition: transform .15s var(--ease), opacity .15s var(--ease), background-color .2s var(--ease);
 }
 button:active { opacity: .9; transform: scale(.96); background: var(--border); }
+/* Un ícono nunca se encoge: en un botón chico, el padding de arriba lo
+   dejaba en 0px de ancho (la estrella de favoritos no se veía). */
+button svg { flex-shrink: 0; }
+/* Área táctil mínima de 48px para todo control, incluidos los de las
+   herramientas (min-* gana sobre su width/height). */
+button, select,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]) { min-height: 48px; }
+button { min-width: 48px; }
+/* Las casillas se tocan por su etiqueta. */
+label:has(> input[type="checkbox"]) { min-height: 48px; }
 button.primary {
   background: var(--accent);
   color: var(--accent-text);
   box-shadow: 0 4px 12px var(--accent-soft);
 }
-button.primary:active { background: #0062cc; } /* Ajuste oscuro en active */
-@media (prefers-color-scheme: dark) {
-  button.primary:active { background: #006be6; }
-}
+/* NUEVO (F2 -- acento por pilar): antes el active estaba hardcodeado a
+   azul (#0062cc) y rompía el color de pilar de la tool al presionar.
+   Ahora oscurece el accent actual con color-mix. */
+button.primary:active { background: color-mix(in srgb, var(--accent) 80%, #000); }
 button:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
 
 /* ── Rango / Slider nativo ───────────────────────────── */
@@ -545,7 +613,7 @@ input[type="range"] {
   border: none;
   background: transparent;
   padding: 0;
-  height: 36px;
+  height: 48px;
   width: 100%;
   touch-action: none;
 }

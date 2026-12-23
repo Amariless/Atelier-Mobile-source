@@ -33,12 +33,12 @@
   padding: 9px 4px;
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
   font-size: .85rem;
   font-weight: 600;
 }
-.tx-tab--active { background: var(--accent, #f97316); border-color: transparent; color: white; }
+.tx-tab--active { background: var(--accent); border-color: transparent; color: var(--on-accent); }
 
 .tx-hidden-input { display: none; }
 .tx-pick-row { display: flex; gap: 8px; }
@@ -84,7 +84,7 @@
 .tx-crop-mask--right { right: 0; }
 .tx-crop-box {
   position: absolute;
-  border: 2px solid var(--accent, #f97316);
+  border: 2px solid var(--accent);
   /* NUEVO (bug real reportado por el usuario -- arrastrar la caja entera
      "se suelta sola" al segundo): a diferencia de .tx-crop-handle, esta
      regla NO tenía touch-action:none -- sin eso, el WebView puede decidir
@@ -101,7 +101,7 @@
   width: 26px;
   height: 26px;
   margin: -13px;
-  background: var(--accent, #f97316);
+  background: var(--accent);
   border: 2px solid white;
   border-radius: 50%;
   touch-action: none;
@@ -139,13 +139,13 @@
   position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
   padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.tx-card--selected { border-color: var(--accent, #f97316); box-shadow: 0 0 0 1px var(--accent, #f97316); }
+.tx-card--selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .tx-card-check {
   position: absolute;
   top: 8px;
@@ -153,14 +153,14 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--accent, #f97316);
+  background: var(--accent);
   color: white;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .tx-card-title { font-size: .76rem; font-weight: 700; text-align: center; padding-right: 20px; }
-.tx-canvas-wrap { border-radius: 8px; overflow: hidden; background: var(--bg); }
+.tx-canvas-wrap { border-radius: var(--radius-sm); overflow: hidden; background: var(--bg); }
 .tx-canvas { width: 100%; height: auto; display: block; }
 
 .tx-hint { margin: 0; font-size: .74rem; color: var(--text-muted); line-height: 1.4; }
@@ -206,14 +206,14 @@
 }
 .tx-sheet-btn-sub { font-size: .74rem; color: var(--text-muted); }
 .tx-sheet-btn--danger { color: var(--error); }
-.tx-sheet-btn--accent { color: var(--accent, #f97316); font-weight: 600; }
+.tx-sheet-btn--accent { color: var(--accent); font-weight: 600; }
 .tx-sheet-cancel { color: var(--text-muted); justify-content: center; }
 
 .tx-dialog {
   width: calc(100% - 40px);
   max-width: 420px;
   background: var(--surface);
-  border-radius: var(--radius-lg, 16px);
+  border-radius: var(--radius-lg);
   padding: 18px;
   display: flex;
   flex-direction: column;
@@ -236,7 +236,7 @@
   color: var(--text-muted);
   font-size: .76rem;
 }
-.tx-cat-chip--active { background: var(--accent, #f97316); border-color: transparent; color: white; font-weight: 600; }
+.tx-cat-chip--active { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; }
 
 /* ── Colecciones: lista ── */
 .tx-coll-wrap { display: flex; flex-direction: column; gap: 10px; }
@@ -249,7 +249,7 @@
   padding: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
 }
 .tx-coll-main { flex: 1; min-width: 0; }
 .tx-coll-name { font-weight: 700; font-size: .92rem; }
@@ -259,7 +259,7 @@
 /* ── Colecciones: detalle ── */
 .tx-back-btn { align-self: flex-start; background: transparent; border-color: transparent; color: var(--text-muted); font-size: .82rem; padding: 4px 0; }
 .tx-coll-detail { display: flex; flex-direction: column; gap: 10px; }
-.tx-coll-detail-title { font-size: 1.1rem; font-weight: 800; }
+.tx-coll-detail-title { font-size: 1.15rem; font-weight: 800; }
 .tx-img-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -269,11 +269,11 @@
   position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 .tx-img-thumb { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: var(--bg); }
-.tx-img-name { font-size: .7rem; padding: 6px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tx-img-name { font-size: .75rem; padding: 6px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tx-img-remove {
   position: absolute;
   top: 6px;
@@ -290,3 +290,14 @@
   align-items: center;
   justify-content: center;
 }
+
+/* F5: preview 3D PBR (three.js) */
+.tx-preview3d { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.tx-preview3d-host {
+  width: 100%;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #141414;
+  display: flex;
+}
+.tx-preview3d-canvas { display: block; width: 100%; height: auto; }

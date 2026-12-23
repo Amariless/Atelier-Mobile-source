@@ -1,11 +1,24 @@
 name: Build y publicar Android
 
-# Se dispara con cada push a main: compila el .apk (Tauri Android, debug
-# universal -- mismo tipo de build que se venía shippeando a mano con
-# release.ps1, ver README/CLAUDE para el contexto) y lo publica como
-# GitHub Release taggeado con la versión de src-tauri/Cargo.toml. La app
-# revisa el release más reciente desde Configuración → Buscar
-# actualización (ver update.rs) sin que haga falta pasar el .apk a mano.
+# Se dispara con cada push a main: compila el .apk (Tauri Android,
+# RELEASE universal -- antes se publicaba el build --debug, que sale
+# isDebuggable=true con cleartext HTTP global: un APK publicable no debe
+# ser debuggable ni adjuntarle debugger) y lo publica como GitHub Release
+# taggeado con la versión de src-tauri/Cargo.toml. La app revisa el
+# release más reciente desde Configuración → Buscar actualización (ver
+# update.rs) sin que haga falta pasar el .apk a mano.
+#
+# El cleartext que el build debug habilitaba global via placeholder ahora
+# lo maneja network_security_config.xml: cleartext SOLO para 127.0.0.1/
+# localhost (la API REST de Syncthing), https estricto para todo lo demás
+# -- por eso el build release no lo necesita.
+#
+# Además de publicar, este workflow genera "atelier.apk.sha256" junto
+# al .apk -- update.rs lo verifica (best-effort) antes de instalar.
+#
+# Los releases se publican en el repo público Amariless/atelier-mobile-releases
+# (este repo es privado). Requiere además el secret RELEASES_TOKEN: un token
+# fine-grained con "Contents: read & write" SOLO sobre ese repo.
 #
 # Requiere 3 secrets del repo (Settings → Secrets and variables →
 # Actions) para firmar con la MISMA clave que las versiones ya instaladas
@@ -32,6 +45,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Liberar espacio en disco
+        # El runner (ubuntu-latest) quedó sin espacio durante "Compilar APK"
+        # ("No space left on device"): el build de 4 ABIs + caches de Cargo y
+        # Gradle + el APK universal no entra en lo que deja libre la imagen.
+        # Se borran herramientas preinstaladas que este build no usa (NO el
+        # SDK/NDK de Android ni Java/Node, que se configuran después).
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/share/boost /usr/share/swift \
+            /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
+            /usr/local/lib/android/sdk/ndk/25.* /usr/local/lib/android/sdk/ndk/26.* || true
+          docker image prune --all --force >/dev/null 2>&1 || true
+          df -h /
 
       - name: Configurar Node.js
         uses: actions/setup-node@v4
@@ -102,34 +129,56 @@ jobs:
           v=$(grep -m1 '^version' src-tauri/Cargo.toml | sed -E 's/version = "(.*)"/\1/')
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
+      - name: Gate de versión (no sobrescribir releases)
+        # Si v<versión> ya está publicada, softprops pisaría el asset y las
+        # apps instaladas (que comparan versiones, ver update.rs) nunca
+        # verían la actualización. Los releases viven en el repo público, no
+        # en este, así que se consulta allá.
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          if gh release view "v$v" --repo Amariless/atelier-mobile-releases >/dev/null 2>&1; then
+            echo "::error::La versión v$v ya está publicada -- subí la versión en src-tauri/Cargo.toml (y tauri.conf.json)."
+            exit 1
+          fi
+
       - name: Compilar APK
-        run: npx tauri android build --debug --apk
+        run: npx tauri android build --apk
 
       - name: Ubicar el APK generado
         id: apk
-        # Se copia a un nombre fijo y prolijo (alejo-tools.apk) en vez de
-        # publicar "app-universal-debug.apk" tal cual lo nombra Tauri --
+        # Se copia a un nombre fijo y prolijo (atelier.apk) en vez de
+        # publicar "app-universal-release.apk" tal cual lo nombra Tauri --
         # ese nombre no cambia entre releases, así que a simple vista en
         # GitHub parece "el mismo archivo de siempre" aunque el contenido
         # sea otro (update.rs solo busca un asset que termine en ".apk",
         # no un nombre exacto -- renombrar acá no rompe el auto-update).
+        # Se arma el .sha256 junto al .apk: update.rs lo descarga y
+        # verifica antes de instalar (ver expected_sha256 en update.rs).
         run: |
-          f=$(find src-tauri/gen/android/app/build/outputs/apk -iname "*.apk" | head -1)
+          f=$(find src-tauri/gen/android/app/build/outputs/apk -iname "*.apk" | sort | head -1)
           test -n "$f" || { echo "No se generó ningún .apk"; exit 1; }
-          out="$RUNNER_TEMP/alejo-tools.apk"
+          out="$RUNNER_TEMP/atelier.apk"
           cp "$f" "$out"
+          sha256sum "$out" > "$out.sha256"
           echo "path=$out" >> "$GITHUB_OUTPUT"
 
       - name: Publicar release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.version }}
-          name: "Alejo Tools v${{ steps.version.outputs.version }}"
+          name: "Atelier v${{ steps.version.outputs.version }}"
           body: |
             Build automática desde el commit ${{ github.sha }}.
             Instalala directo en el cel: bajá el .apk de abajo y abrilo,
             o usá "Buscar actualización" dentro de la app (Configuración).
           make_latest: true
-          files: ${{ steps.apk.outputs.path }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          files: |
+            ${{ steps.apk.outputs.path }}
+            ${{ steps.apk.outputs.path }}.sha256
+          # El código es privado: el release se publica en el repo público
+          # aparte (GITHUB_TOKEN solo alcanza al repo actual, hace falta un
+          # token con permiso de escritura sobre ese otro repo).
+          repository: Amariless/atelier-mobile-releases
+          token: ${{ secrets.RELEASES_TOKEN }}

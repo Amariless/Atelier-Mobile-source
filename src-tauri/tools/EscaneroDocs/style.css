@@ -1,0 +1,26 @@
+/* style.css — Escáner de Documentos (F4a). Sobre components.css. */
+.esc-root { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
+
+.esc-pages { display: flex; flex-direction: column; gap: 10px; }
+.esc-page {
+  display: flex; flex-direction: column; gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px;
+}
+.esc-page-head { display: flex; align-items: center; gap: 8px; }
+.esc-page-num { font-size: .8rem; font-weight: 700; color: var(--text-muted); }
+.esc-page-spacer { flex: 1; }
+.esc-page img {
+  width: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  display: block;
+}
+.esc-page-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
+.esc-filters { display: flex; flex-direction: column; gap: 8px; }
+.esc-filter-label { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
+.esc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.esc-note { font-size: .82rem; color: var(--text-muted); line-height: 1.45; }

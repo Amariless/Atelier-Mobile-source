@@ -12,21 +12,14 @@
 // válidos en un nombre de carpeta (se sanean con sanitize_folder_name),
 // así que "nombre de la colección" y "nombre de la carpeta" no son
 // siempre el mismo string.
-use once_cell::sync::Lazy;
-use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
-// Mismo criterio que INVALID_FS_CHARS de downloader.rs -- el storage de
-// Android es permisivo (ext4/F2FS) pero evitamos igual '/' (rompe la
-// ruta) y el resto de los símbolos problemáticos de Windows, por si el
-// usuario sincroniza esta carpeta hacia su PC con SyncManager.
-static INVALID_FS_CHARS: Lazy<Regex> = Lazy::new(|| Regex::new(r#"[<>:"/\\|?*\x00-\x1f]"#).unwrap());
-
+// sanitize_folder_name ahora vive en storage.rs (sanitize_filename) junto
+// a la regex compartida -- antes estaba duplicada acá y en downloader.rs.
 fn sanitize_folder_name(name: &str) -> String {
-    let s = INVALID_FS_CHARS.replace_all(name.trim(), "").trim().to_string();
-    if s.is_empty() { "coleccion".to_string() } else { s }
+    crate::storage::sanitize_filename(name, "coleccion")
 }
 
 fn now_millis() -> i64 {
@@ -57,24 +50,42 @@ fn collections_path(app: &AppHandle) -> Result<PathBuf, String> {
 // No colapsar un error de parseo (archivo corrupto) a "vacío" -- eso
 // borraría de facto todas las colecciones del usuario en la próxima
 // escritura. Solo "no existe todavía" cuenta como lista vacía.
+// (storage::read_json encapsula exactamente esa regla; storage_lock()
+// serializa contra los otros comandos que hacen read-modify-write.)
 fn read_all(app: &AppHandle) -> Result<Vec<Collection>, String> {
+    let _guard = crate::storage::storage_lock();
+    read_all_locked(app)
+}
+
+fn read_all_locked(app: &AppHandle) -> Result<Vec<Collection>, String> {
     let path = collections_path(app)?;
-    match std::fs::read_to_string(&path) {
-        Ok(s) => serde_json::from_str(&s).map_err(|e| format!("collections.json corrupto: {e}")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(e.to_string()),
+    match crate::storage::read_json::<Vec<Collection>>(&path)? {
+        Some(items) => Ok(items),
+        None => Ok(Vec::new()),
     }
 }
 
 // Escritura atómica vía archivo temporal + rename -- un crash o corte de
 // energía a mitad de la escritura nunca deja collections.json truncado o
-// corrupto (rename es atómico dentro del mismo filesystem).
+// corrupto (rename es atómico dentro del mismo filesystem). Ahora vía
+// storage::write_json (helper común del proyecto).
 fn write_all(app: &AppHandle, items: &[Collection]) -> Result<(), String> {
     let path = collections_path(app)?;
-    let s = serde_json::to_string_pretty(items).map_err(|e| e.to_string())?;
-    let tmp_path = PathBuf::from(format!("{}.tmp", path.to_string_lossy()));
-    std::fs::write(&tmp_path, s).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp_path, &path).map_err(|e| e.to_string())
+    crate::storage::write_json(&path, &items)
+}
+
+// NUEVO (auditoría -- hallazgo GRAVE): textures_dir() devuelve "" sin
+// carpeta configurada, y con "" collection_dir() producía rutas RELATIVAS
+// ("NombreColeccion") -- create/add/delete tocaban carpetas relativas al
+// CWD del proceso (basura en un lugar sin sentido del APK) y, al
+// configurar la carpeta después, todo lo creado "desaparecía". Todo
+// comando que escribe usa este guard explícito.
+fn require_root(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = crate::textures::textures_dir(app);
+    if dir.as_os_str().is_empty() {
+        return Err("Configurá primero la carpeta de Texturas en la herramienta.".to_string());
+    }
+    Ok(dir)
 }
 
 fn collection_dir(app: &AppHandle, c: &Collection) -> PathBuf {
@@ -120,7 +131,8 @@ pub fn collections_create(app: AppHandle, name: String, category: String) -> Res
     if name.is_empty() {
         return Err("El nombre de la colección no puede estar vacío.".to_string());
     }
-    let mut items = read_all(&app)?;
+    let _guard = crate::storage::storage_lock();
+    let mut items = read_all_locked(&app)?;
     if items.iter().any(|c| c.name.eq_ignore_ascii_case(&name)) {
         return Err("Ya existe una colección con ese nombre.".to_string());
     }
@@ -138,6 +150,7 @@ pub fn collections_create(app: AppHandle, name: String, category: String) -> Res
     if collection_dir(&app, &c).exists() {
         return Err("Ya existe una carpeta con ese nombre en el storage.".to_string());
     }
+    require_root(&app)?;
     std::fs::create_dir_all(collection_dir(&app, &c)).map_err(|e| format!("No se pudo crear la carpeta: {e}"))?;
     let info = to_info(&app, &c);
     items.push(c);
@@ -155,7 +168,8 @@ pub fn collections_rename(app: AppHandle, id: String, new_name: String) -> Resul
     if new_name.is_empty() {
         return Err("El nombre de la colección no puede estar vacío.".to_string());
     }
-    let mut items = read_all(&app)?;
+    let _guard = crate::storage::storage_lock();
+    let mut items = read_all_locked(&app)?;
     if items.iter().any(|c| c.id != id && c.name.eq_ignore_ascii_case(&new_name)) {
         return Err("Ya existe una colección con ese nombre.".to_string());
     }
@@ -181,7 +195,8 @@ pub fn collections_rename(app: AppHandle, id: String, new_name: String) -> Resul
 
 #[tauri::command]
 pub fn collections_set_category(app: AppHandle, id: String, category: String) -> Result<(), String> {
-    let mut items = read_all(&app)?;
+    let _guard = crate::storage::storage_lock();
+    let mut items = read_all_locked(&app)?;
     let c = items.iter_mut().find(|c| c.id == id).ok_or("Colección no encontrada")?;
     c.category = category;
     c.updated_at = now_millis();
@@ -190,8 +205,10 @@ pub fn collections_set_category(app: AppHandle, id: String, category: String) ->
 
 #[tauri::command]
 pub fn collections_delete(app: AppHandle, id: String) -> Result<(), String> {
-    let mut items = read_all(&app)?;
+    let _guard = crate::storage::storage_lock();
+    let mut items = read_all_locked(&app)?;
     let idx = items.iter().position(|c| c.id == id).ok_or("Colección no encontrada")?;
+    require_root(&app)?;
     let dir = collection_dir(&app, &items[idx]);
     if dir.exists() {
         std::fs::remove_dir_all(&dir).map_err(|e| format!("No se pudo borrar la carpeta: {e}"))?;
@@ -240,17 +257,23 @@ pub async fn collections_add_image(app: AppHandle, id: String, filename: String,
     if !crate::storage::has_all_files_access(&app).await? {
         return Err("Falta el permiso \"Acceso a todos los archivos\" -- pedilo desde Sincronización o en Ajustes del sistema.".to_string());
     }
-    let mut items = read_all(&app)?;
+    let _guard = crate::storage::storage_lock();
+    let mut items = read_all_locked(&app)?;
     let idx = items.iter().position(|c| c.id == id).ok_or("Colección no encontrada")?;
+    require_root(&app)?;
     let dir = collection_dir(&app, &items[idx]);
-    tokio::fs::create_dir_all(&dir).await.map_err(|e| format!("No se pudo crear la carpeta: {e}"))?;
+    // std::fs (no tokio::fs) a propósito: el MutexGuard del lock de storage
+    // no puede cruzar un .await (el future dejaría de ser Send) -- y de
+    // todas formas el lock existe JUSTO para serializar toda esta secuencia;
+    // escribir unos cientos de KB de PNG en bloque es instantáneo.
+    std::fs::create_dir_all(&dir).map_err(|e| format!("No se pudo crear la carpeta: {e}"))?;
     let bytes = crate::textures::base64_decode(&data_base64)?;
     let safe_name = filename.replace(['/', '\\'], "_");
     if safe_name == ".." || safe_name == "." {
         return Err("Nombre de archivo inválido.".to_string());
     }
     let path = dir.join(&safe_name);
-    tokio::fs::write(&path, &bytes).await.map_err(|e| format!("No se pudo guardar {safe_name}: {e}"))?;
+    std::fs::write(&path, &bytes).map_err(|e| format!("No se pudo guardar {safe_name}: {e}"))?;
     items[idx].updated_at = now_millis();
     write_all(&app, &items)?;
     Ok(path.to_string_lossy().to_string())
@@ -258,8 +281,10 @@ pub async fn collections_add_image(app: AppHandle, id: String, filename: String,
 
 #[tauri::command]
 pub fn collections_remove_image(app: AppHandle, id: String, filename: String) -> Result<(), String> {
-    let items = read_all(&app)?;
+    let _guard = crate::storage::storage_lock();
+    let items = read_all_locked(&app)?;
     let c = items.iter().find(|c| c.id == id).ok_or("Colección no encontrada")?;
+    require_root(&app)?;
     let dir = collection_dir(&app, c);
     let safe_name = filename.replace(['/', '\\'], "_");
     if safe_name == ".." || safe_name == "." {

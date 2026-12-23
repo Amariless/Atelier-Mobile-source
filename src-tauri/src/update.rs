@@ -1,7 +1,8 @@
 // update.rs — auto-actualización vía GitHub Releases (Fase 4 del plan).
 //
-// No hay Play Store de por medio -- el repo https://github.com/Amariless/
-// alejo-tools-mobile es público a propósito para que esto funcione SIN
+// No hay Play Store de por medio -- las releases viven en el repo público
+// https://github.com/Amariless/atelier-mobile-releases (el código
+// fuente está en un repo privado aparte) para que esto funcione SIN
 // token embebido en la app (un token de verdad no se puede esconder de
 // forma segura dentro de un .apk que cualquiera puede descompilar).
 //
@@ -17,7 +18,7 @@
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
-const REPO_API: &str = "https://api.github.com/repos/Amariless/alejo-tools-mobile/releases/latest";
+const REPO_API: &str = "https://api.github.com/repos/Amariless/atelier-mobile-releases/releases/latest";
 
 #[derive(Deserialize)]
 struct GhAsset {
@@ -72,7 +73,7 @@ fn version_gt(a: &str, b: &str) -> bool {
 pub async fn check_for_update() -> Result<UpdateInfo, String> {
     let current_version = env!("CARGO_PKG_VERSION").to_string();
 
-    let client = crate::tls::client("AlejoToolsMobile-Updater/1.0", 15);
+    let client = crate::tls::client("Atelier-Updater/1.0", 15);
 
     let resp = client.get(REPO_API).send().await.map_err(|e| format!("No se pudo consultar GitHub: {e}"))?;
 
@@ -118,7 +119,7 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
 // ══════════════════════════════════════════════════════════════════════════
 //  Descarga + instalación in-app (pedido del usuario -- antes esto solo
 //  abría el navegador y el usuario tenía que bajar el .apk y abrirlo a
-//  mano). Nombre de archivo FIJO ("alejo-tools-update.apk", siempre el
+//  mano). Nombre de archivo FIJO ("atelier-update.apk", siempre el
 //  mismo, sobreescrito en cada descarga) -- así nunca se acumulan copias
 //  viejas aunque el borrado de "después de instalar" (más abajo) falle o
 //  no llegue a tiempo.
@@ -127,7 +128,7 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
 fn update_apk_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("alejo-tools-update.apk"))
+    Ok(dir.join("atelier-update.apk"))
 }
 
 #[derive(Serialize, Clone)]
@@ -149,8 +150,13 @@ pub async fn download_and_install_update(app: AppHandle, url: String) -> Result<
     // llegan como "browser_download_url" de este mismo repo de GitHub (ver
     // check_for_update más arriba) -- se exige ese mismo prefijo antes de
     // pedir nada por red.
-    const ALLOWED_PREFIX: &str = "https://github.com/Amariless/alejo-tools-mobile/";
-    if !url.starts_with(ALLOWED_PREFIX) {
+    // Se aceptan el nombre actual del repo y el que tendrá cuando se renombre
+    // a "Atelier-Mobile", para que esta versión pueda seguir actualizándose.
+    const ALLOWED_PREFIXES: [&str; 2] = [
+        "https://github.com/Amariless/atelier-mobile-releases/",
+        "https://github.com/Amariless/Atelier-Mobile/",
+    ];
+    if !ALLOWED_PREFIXES.iter().any(|p| url.starts_with(p)) {
         return Err("URL de actualización no permitida.".to_string());
     }
 
@@ -159,7 +165,7 @@ pub async fn download_and_install_update(app: AppHandle, url: String) -> Result<
     // nunca hace falta más de una copia a la vez.
     let _ = std::fs::remove_file(&dest);
 
-    let client = crate::tls::client("AlejoToolsMobile-Updater/1.0", 120);
+    let client = crate::tls::client("Atelier-Updater/1.0", 120);
 
     // NUEVO (auditoría -- hallazgo MEDIO): verificación de checksum
     // best-effort. Si el Release publica un archivo "<apk>.sha256" junto
@@ -227,15 +233,16 @@ pub async fn download_and_install_update(app: AppHandle, url: String) -> Result<
     // Mejor esfuerzo: borra el .apk descargado un rato después de haber
     // lanzado el instalador. No hay ninguna forma simple de saber "ya
     // terminó de instalarse" desde acá (eso requeriría un BroadcastReceiver
-    // de Android, código Kotlin de verdad) -- este delay le da tiempo de
-    // sobra al instalador del sistema para copiar lo que necesite de la
-    // URI content:// antes de que el archivo original desaparezca. Si el
-    // usuario tarda MUCHO en confiar/aceptar el diálogo de instalación,
-    // en el peor caso el instalador ya leyó el archivo y esto no rompe
-    // nada -- solo limpia el cache.
+    // de Android, código Kotlin de verdad). AUDITORÍA: 45 segundos era poco
+    // -- si el usuario tarda en conceder "Instalar apps desconocidas" (ahora
+    // el flujo lo manda a Ajustes, ver installer.rs) y aceptar el diálogo,
+    // la URI content:// dejaba de resolver y la instalación fallaba con
+    // "App no instalada" sin explicación. Ahora son 10 minutos y, además,
+    // cleanup_stale_update_apk() en lib.rs lo borra al próximo arranque de
+    // la app -- el nombre es fijo, así que nunca se acumulan copias.
     let cleanup_path = dest;
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(45)).await;
+        tokio::time::sleep(std::time::Duration::from_secs(10 * 60)).await;
         let _ = std::fs::remove_file(&cleanup_path);
     });
 

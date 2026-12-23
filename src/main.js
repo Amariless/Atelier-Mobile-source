@@ -1,4 +1,4 @@
-// main.js — shell de Alejo Tools Mobile.
+// main.js — shell de Atelier.
 //
 // Mismo patrón que la app de escritorio (alejo-tools/src/main.js): cada
 // herramienta vive en tools/<Id>/ con tool.json + ui.js + style.css
@@ -24,6 +24,101 @@
 // SkinManager (skins de escritorio con ventana transparente), F11/F12.
 const { invoke } = window.__TAURI__.core;
 const { listen }  = window.__TAURI__.event;
+
+// ════════════════════════════════════════════════════════
+//  VENDOR / STACK DE MOTION (F2) — ver scripts/update-vendor.sh y
+//  src/vendor/VERSIONS.md para versiones, licencias e integridad.
+//
+//  Al boot solo se cargan (ver index.html): GSAP core + Flip +
+//  Draggable + InertiaPlugin + Floating UI (UMD clásicos, globales) y
+//  AutoAnimate (este import ESM, ~3.5KB). Todo lo demás es LAZY con
+//  loadVendor(): se paga el peso solo al abrir la herramienta que lo usa
+//  (three ~400KB, Lottie ~170KB, Chart.js ~200KB, etc.).
+//
+//  Contrato con el sistema de tools (ui.js corre con new Function):
+//  los UMD quedan como globales (window.gsap, window.FloatingUIDOM) y
+//  loadVendor() también se expone en _toolCtx -- un ui.js puede hacer
+//  `ctx.loadVendor("three")` y el import() dinámico resuelve igual
+//  dentro de new Function (es una expresión, no sintaxis de módulo).
+// ════════════════════════════════════════════════════════
+import autoAnimate from "./vendor/auto-animate.min.mjs";
+window.autoAnimate = autoAnimate;
+
+// Sistema de componentes interactivos (F2): sheet con drag-to-dismiss,
+// dialog de confirmación/alerta, toasts y haptics. Ver ui-kit.js.
+import { haptic, toast, showSheet, confirmDialog, alertDialog } from "./ui-kit.js";
+import { pushBack, syncBack, clearSynced, setOwnerGetter } from "./back.js";
+
+// Registro explícito de los plugins GSAP cargados al boot (práctica
+// recomendada por GSAP: con builds UMD el auto-registro del plugin existe,
+// pero verificamos en el smoke test que Flip.getState falla si el registro
+// no ocurrió todavía -- registerPlugin es idempotente y barato, así que el
+// shell lo hace una vez acá y las tools pueden usar window.Flip /
+// window.Draggable directo). MorphSVG se registra cuando loadVendor lo
+// carga (es lazy): su registro va en el .then del loadVendor de MorphSVG.
+if (window.gsap) {
+    try { window.gsap.registerPlugin(window.Flip, window.Draggable, window.InertiaPlugin); }
+    catch (e) { console.warn("No se pudieron registrar los plugins de GSAP:", e); }
+}
+
+const VENDOR_REGISTRY = {
+    morph:      { type: "script", url: "/vendor/MorphSVGPlugin.min.js" },
+    embla:      { type: "script", url: "/vendor/embla-carousel.umd.js" },
+    lottie:     { type: "script", url: "/vendor/lottie_light.min.js" },
+    chart:      { type: "script", url: "/vendor/chart.umd.min.js" },
+    confetti:   { type: "script", url: "/vendor/confetti.browser.min.js" },
+    three:      { type: "module", url: "/vendor/three/three.module.js" },
+    freehand:   { type: "module", url: "/vendor/perfect-freehand.min.mjs" },
+    photoswipe: { type: "module", url: "/vendor/photoswipe/photoswipe.esm.js", css: "/vendor/photoswipe/photoswipe.css" },
+};
+const _vendorPromises = {}; // name -> Promise (cachea: una carga por sesión)
+
+function loadVendor(name) {
+    if (_vendorPromises[name]) return _vendorPromises[name];
+    const entry = VENDOR_REGISTRY[name];
+    if (!entry) return Promise.reject(new Error(`Vendor desconocido: ${name}`));
+    let p;
+    if (entry.type === "module") {
+        if (entry.css && !document.querySelector(`link[data-vendor="${name}"]`)) {
+            const link = document.createElement("link");
+            link.rel = "stylesheet";
+            link.href = entry.css;
+            link.dataset.vendor = name;
+            document.head.appendChild(link);
+        }
+        p = import(entry.url);
+    } else {
+        p = new Promise((resolve, reject) => {
+            const s = document.createElement("script");
+            s.src = entry.url;
+            s.onload = () => resolve();
+            s.onerror = () => reject(new Error(`No se pudo cargar ${entry.url}`));
+            document.head.appendChild(s);
+        });
+    }
+    _vendorPromises[name] = p;
+    return p;
+}
+
+// F2e: estado vacío uniforme con animación Lottie opcional. `lottie` es
+// la ruta de un .json en src/vendor/lottie/ (se carga on-demand; si falta
+// o no hay animación, el empty state queda solo con el texto -- nunca
+// rompe). Usar en vez de los <p class="*-empty"> sueltos de cada tool.
+function emptyState(container, { message = "", lottie = null } = {}) {
+    const wrap = el("div", { className: "ui-empty" });
+    if (lottie) {
+        const host = el("div", { className: "ui-empty-lottie" });
+        wrap.appendChild(host);
+        loadVendor("lottie")
+            .then(() => {
+                if (window.lottie) window.lottie.loadAnimation({ container: host, renderer: "svg", loop: true, autoplay: true, path: lottie });
+            })
+            .catch(() => {});
+    }
+    if (message) wrap.appendChild(el("div", { textContent: message }));
+    container.appendChild(wrap);
+    return wrap;
+}
 
 let tools      = [];
 let activeTool = null;
@@ -94,30 +189,12 @@ const PILLAR_INFO = {
 //  cerraba la app de una, sin importar en qué pantalla estuviera el
 //  usuario -- el bug reportado.
 //
-//  Solución: una pila de "handlers" de retroceso in-app. Cada vez que se
-//  entra un nivel más adentro (lista -> herramienta, o una herramienta
-//  entra a una sub-vista propia), se llama pushBack(handler) -- eso
-//  apila el handler Y empuja un estado en el historial del navegador.
-//  goBack() (la flecha en pantalla) NUNCA llama al handler directo: solo
-//  pide history.back(), que WebView.goBack() también dispara -- así hay
-//  un solo camino real de "retroceder" sin importar si lo disparó el
-//  dedo del usuario tocando la flecha o el botón físico del teléfono.
-//  popstate (que dispara en ambos casos) es quien finalmente desapila y
-//  ejecuta el handler.
+//  La pila vive en back.js (la comparten el shell, las herramientas y
+//  ui-kit.js para hojas y diálogos).
 // ════════════════════════════════════════════════════════
-const backStack = [];
-
-function pushBack(handler) {
-    backStack.push(handler);
-    history.pushState({ depth: backStack.length }, "");
-}
-
-function popBack() {
-    const handler = backStack.pop();
-    if (handler) handler();
-}
-
-window.addEventListener("popstate", popBack);
+setOwnerGetter(() => activeTool?.id ?? null);
+let categoryRelease = null;
+let searchRelease = null;
 
 // ════════════════════════════════════════════════════════
 //  HERRAMIENTAS PERSISTENTES — igual que en escritorio: una herramienta
@@ -173,9 +250,16 @@ const getRenderer      = (type)    => RENDERERS[type] || RENDERERS["text"];
 // revisa una vez, al arrancar, si hay algo pendiente para ella (mismo
 // espíritu que checkPendingCameraCapture/checkPendingFolderPick: un valor
 // que se consume una sola vez, no un evento).
-let pendingToolIntent = null;
-function consumePendingToolIntent() {
-    const v = pendingToolIntent;
+//
+// NUEVO (auditoría): el slot ahora lleva KEY de la tool destinataria --
+// antes era un string suelto y, si dos navegaciones se cruzaban, la tool
+// equivocada podía consumir y descartar la intención en silencio. Si el
+// que consume no es la destinataria, la intención queda esperando.
+let pendingToolIntent = null; // { key: toolInput, intent: string }
+function consumePendingToolIntent(key) {
+    if (!pendingToolIntent) return null;
+    if (key && pendingToolIntent.key && pendingToolIntent.key !== key) return null;
+    const v = pendingToolIntent.intent;
     pendingToolIntent = null;
     return v;
 }
@@ -210,8 +294,27 @@ window._toolCtx = {
     // Lista" propio debe llamar a history.back() en vez de cerrar la
     // sub-vista directo, igual que hace acá el botón de la app-bar.
     pushBack,
+    // Igual que pushBack pero declarativo; con la herramienta oculta (un
+    // refresco de fondo) no apila nada.
+    syncBack: (root, key, open, onBack) => syncBack(key, open && root.getClientRects().length > 0, onBack),
     enableTabSwipe,
     consumePendingToolIntent,
+    // F4: share unificado -- registrar el handler de la tool y consumir
+    // los items que el shell le pasó (ver pickShareHandler arriba).
+    registerShareHandler,
+    consumePendingShareItems,
+    // F2 (motion premium): GSAP core+plugins y AutoAnimate quedan
+    // disponibles para cualquier ui.js; loadVendor() carga on-demand el
+    // resto (three, Lottie, Chart.js, Embla, PhotoSwipe, confetti,
+    // perfect-freehand, MorphSVG) devolviendo una promesa con el módulo
+    // importado (o undefined para los UMD, que exponen su propio global).
+    loadVendor,
+    get gsap() { return window.gsap; },
+    get autoAnimate() { return window.autoAnimate; },
+    // Sistema de UI (F2): usar SIEMPRE estas en vez de alert()/confirm()
+    // nativos (que en el WebView dependen del WebChromeClient de wry y
+    // pueden no mostrar nada -- ver ui-kit.js).
+    haptic, toast, showSheet, confirmDialog, alertDialog, emptyState,
     // pickFolder: abre el selector de carpeta nativo de Android y
     // devuelve la ruta elegida (o null si el usuario canceló, o si la
     // carpeta elegida no se pudo resolver a una ruta cruda -- ver
@@ -358,12 +461,23 @@ async function loadToolUi(tool) {
             "runTool", "appendLine", "appendSeparator", "resetBtn",
             "classifyLine", "defaultOut", "defaultDone",
             "toolOutput", "toolInputArea",
+            // NUEVO (F2): shadow de `alert` -- TODOS los alert() nativos
+            // de los ui.js existentes (25+ call-sites, todos "mostrar
+            // error y return") pasan a ser toasts del sistema sin tocar
+            // cada tool. alert() nativo en el WebView de Android depende
+            // del WebChromeClient de wry (puede no mostrar nada).
+            // `confirm` NO se shadowea: es sinkrónico y los call-sites
+            // dependen de su resultado -- esos se migraron a await
+            // ctx.confirmDialog() a mano (ver grep confirmDialog en tools).
+            "alert",
             code
         );
+        const alertShim = (msg) => { try { toast(String(msg ?? ""), { type: "error", duration: 3400 }); } catch (e) {} };
         fn(window._toolCtx, registerRenderer, getRenderer, invoke, el, lbl,
            runTool, appendLine, appendSeparator, resetBtn,
            classifyLine, defaultOut, defaultDone,
-           toolOutput, toolInputArea);
+           toolOutput, toolInputArea,
+           alertShim);
         _loadedUiScripts.add(tool.id);
     } catch (e) { console.error(`Error ejecutando ui.js de ${tool.id}:`, e); }
 }
@@ -430,6 +544,11 @@ async function init() {
 // enganche, "Abrir con..." con la app ya abierta quedaba pendiente hasta
 // que el usuario entrara a mano a la herramienta correspondiente.
 async function checkDeepLinks() {
+    // F4: contenido compartido pendiente -> selector global ANTES que los
+    // deep links por-tool (esa cola la consumen los handlers registrados).
+    const shareItems = await invoke("share_take_pending_all").catch(() => []);
+    if (Array.isArray(shareItems) && shareItems.length && pickShareHandler(shareItems)) return;
+
     for (const tool of tools) {
         const r = getRenderer(tool.input);
         if (!r?.checkDeepLink) continue;
@@ -491,14 +610,15 @@ function badgeEl(tool, size) {
 // hub-card-icon/list-row-icon usan su propio layout (círculo de color +
 // glifo suelto), no el .tool-badge cuadrado redondeado original.
 const TOOL_GLYPH_FALLBACK = {
-    syncmanager: "sync", descargarmusica: "music", reloj: "clock",
+    syncmanager: "sync", enviar: "arrowUp", descargarmusica: "music", leerdespues: "bookmark", escanerodocs: "doc", reloj: "clock",
     ideasrapidas: "note", gastos: "money", paletacolores: "palette",
     creadortexturas: "bricks", scene: "clapper", lectordocs: "doc", settings: "gear",
 };
 
 function buildListRow(tool) {
     const row = el("button", { className: "list-row", type: "button" });
-    row.appendChild(badgeEl(tool, "list"));
+    const badge = badgeEl(tool, "list");
+    row.appendChild(badge);
     const text = el("div", { className: "list-row-text" });
     text.append(
         el("div", { className: "list-row-name", textContent: tool.name }),
@@ -510,7 +630,7 @@ function buildListRow(tool) {
     row.appendChild(chev);
     row.onclick = () => {
         if (row._suppressClick) { row._suppressClick = false; return; }
-        selectTool(tool);
+        selectTool(tool, badge);
     };
     // NUEVO (pedido del usuario -- "sigo sin ver la forma de añadir una
     // herramienta a favoritos... debería ser dejar hundido sobre la caja"):
@@ -551,8 +671,12 @@ function buildWideCard(tool) {
     // navegador cierra el externo apenas parsea el interno, rompiendo el
     // árbol). Mismo patrón que ya usa LectorDocs para sus filas con menú.
     const card = el("div", { className: "hub-card hub-card--wide", role: "button", tabIndex: 0 });
+    // NUEVO (auditoría): id de tool en el DOM para que refreshHubWidgets
+    // pueda re-pintar SOLO esta tarjeta en vez de todo el bento grid.
+    card.dataset.toolId = tool.id;
     const main = el("div", { className: "hub-card-main" });
-    main.appendChild(badgeEl(tool, "wide"));
+    const badge = badgeEl(tool, "wide");
+    main.appendChild(badge);
     const text = el("div", { className: "hub-card-text" });
     text.append(
         el("div", { className: "hub-card-title", textContent: summary.title || tool.name }),
@@ -585,8 +709,11 @@ function buildWideCard(tool) {
         });
         card.appendChild(actionsRow);
     }
-    card.onclick = () => selectTool(tool);
-    card.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectTool(tool); } };
+    card.onclick = () => {
+        if (card._suppressClick) { card._suppressClick = false; return; }
+        selectTool(tool, badge);
+    };
+    card.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectTool(tool, badge); } };
     return card;
 }
 
@@ -624,6 +751,7 @@ function attachLongPress(node, onLongPress) {
         timer = setTimeout(() => {
             timer = null;
             node._suppressClick = true;
+            haptic("light"); // feedback físico del long-press (F2)
             onLongPress(e.clientX, e.clientY);
         }, THRESHOLD_MS);
     });
@@ -645,12 +773,39 @@ function closeFavoriteMenu() {
 // transparente a pantalla completa cierra el menú al tocar afuera.
 function openFavoriteMenu(tool, x, y) {
     closeFavoriteMenu();
+    haptic("light");
     const isFavorite = favoriteIds.has(tool.id);
     const backdrop = el("div", { id: "fav-menu-backdrop", className: "fav-menu-backdrop" });
     backdrop.onclick = closeFavoriteMenu;
     const menu = el("div", { className: "fav-menu" });
+    // Posicionamiento con Floating UI (flip/shift contra los bordes del
+    // viewport) cuando está disponible; si no, el clamp manual de antes.
+    try {
+        const FU = window.FloatingUIDOM;
+        if (FU && FU.computePosition) {
+            menu.style.left = "0px";
+            menu.style.top = "0px";
+            const virtual = { getBoundingClientRect: () => new DOMRect(x, y, 1, 1) };
+            backdrop.appendChild(menu);
+            document.body.appendChild(backdrop);
+            FU.computePosition(virtual, menu, {
+                placement: "bottom-start",
+                middleware: [FU.offset(6), FU.flip(), FU.shift({ padding: 8 })],
+            }).then(({ x: fx, y: fy }) => {
+                Object.assign(menu.style, { left: `${fx}px`, top: `${fy}px` });
+            }).catch(() => {});
+            finishFavoriteMenu(menu, tool, isFavorite);
+            return;
+        }
+    } catch (e) { /* cae al clamp manual */ }
     menu.style.left = `${Math.min(x, window.innerWidth - 220)}px`;
     menu.style.top = `${Math.min(y, window.innerHeight - 56)}px`;
+    backdrop.appendChild(menu);
+    document.body.appendChild(backdrop);
+    finishFavoriteMenu(menu, tool, isFavorite);
+}
+
+function finishFavoriteMenu(menu, tool, isFavorite) {
     const btn = el("button", {
         className: "fav-menu-item",
         type: "button",
@@ -667,8 +822,6 @@ function openFavoriteMenu(tool, x, y) {
             .catch(err => console.warn("No se pudo guardar el favorito:", err));
     };
     menu.appendChild(btn);
-    backdrop.appendChild(menu);
-    document.body.appendChild(backdrop);
 }
 
 // NUEVO (favoritos): botón chico de estrella en la esquina de una tarjeta
@@ -685,10 +838,16 @@ function buildFavoriteToggle(tool, isFavorite) {
     if (window.AlejoIcons) btn.appendChild(document.createRange().createContextualFragment(window.AlejoIcons.glyph(isFavorite ? "starFill" : "star", 15)));
     btn.onclick = (e) => {
         e.stopPropagation();
+        haptic("light");
+        // Pop de la estrella antes del re-render del Hub (que la
+        // reconstruye): el haptic da el feedback físico y el pop el visual.
+        if (window.gsap && !REDUCED_MOTION) {
+            gsap.fromTo(btn, { scale: 1 }, { scale: 1.35, duration: 0.13, yoyo: true, repeat: 1, ease: "power2.out" });
+        }
         invoke("favorites_set", { id: tool.id, value: !isFavorite })
             .then(() => {
                 if (isFavorite) favoriteIds.delete(tool.id); else favoriteIds.add(tool.id);
-                renderHub();
+                setTimeout(() => renderHub(), 150);
             })
             .catch(err => console.warn("No se pudo guardar el favorito:", err));
     };
@@ -705,23 +864,24 @@ function buildCompactCard(tool, opts = {}) {
     const hasAction = !!COMPACT_QUICK_ACTIONS[tool.input] || showFavToggle;
     const card = el(hasAction ? "div" : "button", hasAction ? { className: "hub-card", role: "button", tabIndex: 0 } : { className: "hub-card", type: "button" });
     if (showFavToggle) card.appendChild(buildFavoriteToggle(tool, isFavorite));
-    card.appendChild(badgeEl(tool, "compact"));
+    const badge = badgeEl(tool, "compact");
+    card.appendChild(badge);
     card.appendChild(el("div", { className: "hub-card-title", textContent: tool.name }));
     const quick = COMPACT_QUICK_ACTIONS[tool.input];
     if (quick) {
         const btn = el("button", { className: "hub-card-action", type: "button", textContent: quick.label });
         btn.onclick = (e) => {
             e.stopPropagation();
-            pendingToolIntent = quick.intent;
+            pendingToolIntent = { key: tool.input, intent: quick.intent };
             selectTool(tool);
         };
         card.appendChild(btn);
     }
     card.onclick = () => {
         if (card._suppressClick) { card._suppressClick = false; return; }
-        selectTool(tool);
+        selectTool(tool, badge);
     };
-    if (hasAction) card.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectTool(tool); } };
+    if (hasAction) card.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectTool(tool, badge); } };
     if (!tool.persistent) attachLongPress(card, (x, y) => openFavoriteMenu(tool, x, y));
     return card;
 }
@@ -756,13 +916,26 @@ function renderHub() {
     }
 }
 
-// Solo re-pinta las 2 tarjetas anchas (estado en vivo) -- evita rehacer
-// todo el grid (y perder el foco del buscador si estuviera abierto) cada
-// pocos segundos. Mismo criterio de "chequear visibilidad antes de
-// trabajar" que ya se aplicó a los timers de Reloj/SyncManager.
+// NUEVO (auditoría -- antes: renderHub() entero cada 4 segundos): el
+// refresco de los widgets "en vivo" ahora es DIRIGIDO -- reemplaza solo el
+// contenido de las tarjetas anchas (Sincronización, Reloj), que son las
+// únicas cuyo estado cambia por sí solo. Rehacer todo el bento grid cada
+// 4s mataba long-presses en curso (el nodo bajo el dedo era reemplazado),
+// recreaba TODOS los listeners y podía producir clicks fantasma al soltar.
+// Las tarjetas compactas no cambian solas (solo cuando cambia
+// favoriteIds, que ya re-renderiza vía sus propios handlers), así que no
+// se tocan.
 function refreshHubWidgets() {
     if (hubView.classList.contains("hidden") || !hubSearchResults.classList.contains("hidden")) return;
-    renderHub();
+    hubBento.querySelectorAll(".hub-card--wide[data-tool-id]").forEach(cardEl => {
+        const tool = tools.find(t => String(t.id) === cardEl.dataset.toolId);
+        if (!tool) return;
+        const r = getRenderer(tool.input);
+        const summary = r?.getWidgetSummary ? r.getWidgetSummary() : null;
+        if (!summary) return; // sin resumen nuevo, la tarjeta compacta que lo reemplazó está bien así
+        const fresh = buildWideCard(tool);
+        if (fresh.classList.contains("hub-card--wide")) cardEl.replaceWith(fresh);
+    });
 }
 setInterval(refreshHubWidgets, 4000);
 
@@ -799,6 +972,8 @@ function initHub() {
     hubSearchInput.addEventListener("input", () => {
         const q = hubSearchInput.value.trim();
         if (!q) {
+            searchRelease?.();
+            searchRelease = null;
             hubBento.classList.remove("hidden");
             hubSearchResults.classList.add("hidden");
             return;
@@ -806,6 +981,12 @@ function initHub() {
         hubBento.classList.add("hidden");
         hubSearchResults.classList.remove("hidden");
         renderSearchResults(q);
+        // "Atrás" limpia la búsqueda antes de salir de la app.
+        searchRelease ??= pushBack(() => {
+            searchRelease = null;
+            hubSearchInput.value = "";
+            hubSearchInput.dispatchEvent(new Event("input"));
+        }, { global: true });
     });
 }
 
@@ -822,30 +1003,60 @@ function setChromeHidden(hidden) {
 }
 
 // ── Navegación: Hub / categoría de pilar / herramienta ──
+// NUEVO (F2 -- acento por pilar): cada tool usa `var(--accent)` en sus
+// componentes (botones primarios, tabs, chips, sliders). En vez de migrar
+// 10 CSS a un `--tool-accent`, se re-mapea `--accent` en el contenedor de
+// la tool al color de SU pilar (que ya varía claro/oscuro vía
+// prefers-color-scheme en styles.css) -- así Reloj queda verde, Paleta
+// naranja, etc. sin tocar un solo style.css. Cierra el circuito que
+// empezó con las badges del Hub (mismo color adentro y afuera).
+function setToolAccent(input) {
+    const pillar = window.AlejoIcons ? window.AlejoIcons.TOOL_PILLAR[input] : null;
+    const varName = {
+        connect: "--pillar-connect", product: "--pillar-product",
+        create: "--pillar-create", create2: "--pillar-create2",
+    }[pillar];
+    if (varName) {
+        toolView.style.setProperty("--accent", `var(${varName})`);
+        toolView.style.setProperty("--accent-soft", `color-mix(in srgb, var(${varName}) 18%, transparent)`);
+    } else {
+        // Settings (sin pilar) y cualquier tool sin color: vuelve al
+        // accent global (azul iOS) del shell.
+        toolView.style.setProperty("--accent", "");
+        toolView.style.setProperty("--accent-soft", "");
+    }
+}
+
 function updateTabActive() {
     const active = currentBase.view === "hub" ? "hub" : currentBase.pillar;
     pillarTabs.forEach(tab => tab.classList.toggle("is-active", tab.dataset.pillar === active));
+    movePillarIndicator();
 }
 
 function showBaseChrome() {
     setChromeHidden(false);
     toolView.classList.add("hidden");
+    setToolAccent(null); // volver al accent global del shell
     appBarBack.classList.add("hidden");
     appBarSettings.classList.remove("hidden");
     appBar.classList.remove("app-bar--tool");
     appBarIcon.innerHTML = "";
-    appBarTitle.textContent = "Alejo Tools";
+    appBarTitle.textContent = "Atelier";
     appBarDesc.textContent = "";
     styleOverride.textContent = "";
     pillarTabbar.classList.remove("hidden");
 }
 
 function showHub() {
+    categoryRelease?.();
+    categoryRelease = null;
     currentBase = { view: "hub", pillar: null };
     showBaseChrome();
     hubView.classList.remove("hidden");
     categoryView.classList.add("hidden");
     hubSearchInput.value = "";
+    searchRelease?.();
+    searchRelease = null;
     hubBento.classList.remove("hidden");
     hubSearchResults.classList.add("hidden");
     renderHub();
@@ -859,6 +1070,8 @@ function showHub() {
 // desde acá sí empuja.
 function showCategory(pillarKey) {
     currentBase = { view: "category", pillar: pillarKey };
+    // Una sola entrada para "estoy en un pilar": atrás vuelve a Favoritos.
+    categoryRelease ??= pushBack(() => { categoryRelease = null; showHub(); }, { global: true });
     showBaseChrome();
     hubView.classList.add("hidden");
     categoryView.classList.remove("hidden");
@@ -879,6 +1092,7 @@ function showToolView() {
 
 async function deactivateCurrentTool() {
     if (!activeTool) return;
+    clearSynced();
     if (!activeTool.persistent) {
         const prev = getRenderer(activeTool.input);
         if (prev?.onLeave) prev.onLeave();
@@ -911,22 +1125,30 @@ appBarSettings.onclick = () => {
     if (settingsTool) selectTool(settingsTool);
 };
 
-async function selectTool(tool) {
+async function selectTool(tool, heroBadgeEl = null) {
     if (activeTool?.id === tool.id) return;
     const mySeq = ++navSeq;
     const cameFromBase = !activeTool;
+    // Rect del origen del "vuelo" ANTES de cambiar de vista (después el
+    // Hub queda oculto y no hay rect que medir).
+    let heroRect = null;
+    if (heroBadgeEl && heroBadgeEl.isConnected) {
+        try { heroRect = heroBadgeEl.getBoundingClientRect(); } catch (e) { heroRect = null; }
+    }
     await deactivateCurrentTool();
     if (mySeq !== navSeq) return;
 
     activeTool = tool; isRunning = false;
     showToolView();
+    setToolAccent(tool.input);
     // Un nivel más adentro que el Hub/categoría -- si el usuario (o el
     // botón físico) aprieta "atrás" ahora, tiene que volver a la base.
-    if (cameFromBase) pushBack(goBackToBase);
+    if (cameFromBase) pushBack(goBackToBase, { global: true });
 
     appBarIcon.innerHTML = window.AlejoIcons ? window.AlejoIcons.toolBadge(tool.input, 32) : "";
     appBarTitle.textContent = tool.name;
     appBarDesc.textContent = tool.description;
+    if (heroRect) flyBadgeToToolbar(heroRect);
     styleOverride.textContent = tool.has_style ? await invoke("get_tool_style", { toolId: tool.id }) : "";
     if (mySeq !== navSeq) return;
 
@@ -971,7 +1193,14 @@ async function runTool(tool, args) {
     const btn = document.getElementById("run-btn");
     if (btn) { btn.disabled = true; btn.textContent = "Ejecutando..."; }
     try { await invoke("run_tool", { toolId: tool.id, args }); }
-    catch (e) { appendLine(toolOutput, e.toString(), "error"); isRunning = false; }
+    catch (e) {
+        // NUEVO (auditoría): el catch mostraba el error pero NUNCA
+        // re-habilitaba el botón -- quedaba "Ejecutando..." deshabilitado
+        // para siempre hasta re-entrar a la herramienta.
+        appendLine(toolOutput, e.toString(), "error");
+        isRunning = false;
+        resetBtn("Ejecutar");
+    }
 }
 
 function onToolOutput(e) {
@@ -989,9 +1218,68 @@ function onToolDone(e) {
     // el DOM de #tool-output (que pertenece a la tool activa ACTUAL) -- solo
     // avisarle al renderer sin pasarle el nodo de salida.
     if (activeTool?.id !== tool) { r.onDone(code, null); return; }
-    if (code === -1 || code === 1) return;
+    // NUEVO (auditoría): un proceso que termina con código 1 o -1
+    // devolvía sin resetear isRunning (ni el botón) -- la herramienta
+    // quedaba "Ejecutando..." congelada hasta re-entrar.
     isRunning = false;
     r.onDone(code, toolOutput);
+}
+
+// ════════════════════════════════════════════════════════
+//  SHARE UNIFICADO (F4) — cualquier tool que sepa procesar contenido
+//  compartido ("Enviar a la PC", "Leer después", "Descargar música")
+//  registra acá su handler al cargar su ui.js. Cuando llega un share
+//  (deep link / onNewIntent -> visibilitychange -> checkDeepLinks), el
+//  shell toma TODA la cola una sola vez y:
+//   - si un solo handler matchea -> lo ejecuta directo (0 toques),
+//   - si varios matchean -> sheet "¿Qué hago con esto?".
+//  Los items que ven los handlers quedan en pendingShareItems y se
+//  consumen con consumePendingShareItems() (una sola vez).
+// ════════════════════════════════════════════════════════
+const shareHandlers = []; // { id, label, icon, match?(items), onItems(items) }
+let pendingShareItems = null;
+
+function registerShareHandler(h) {
+    if (!h || !h.id || typeof h.onItems !== "function") return;
+    if (!shareHandlers.some(x => x.id === h.id)) shareHandlers.push(h);
+}
+
+function consumePendingShareItems() {
+    const v = pendingShareItems;
+    pendingShareItems = null;
+    return v;
+}
+
+// Elige y ejecuta el handler para un share entrante. `match` opcional
+// filtra por contenido (ej. Descargar Música solo si hay URL de YouTube).
+// Devuelve true si algún handler se ocupó del contenido.
+function pickShareHandler(items) {
+    const matching = shareHandlers.filter(h => {
+        try { return !h.match || h.match(items); } catch (e) { return false; }
+    });
+    if (!matching.length) return false;
+    const run = (h) => {
+        pendingShareItems = items;
+        Promise.resolve(h.onItems(items))
+            // Un handler puede pedir que se abra su tool después de
+            // procesar (ej. Descargar Música con la URL ya precargada).
+            .then(() => {
+                if (!h.tool) return;
+                const t = tools.find(x => x.input === h.tool);
+                if (t) selectTool(t);
+            })
+            .catch(err => toast(String(err), { type: "error" }));
+    };
+    if (matching.length === 1) { run(matching[0]); return true; }
+    showSheet({
+        title: "¿Qué hago con esto?",
+        items: matching.map(h => ({
+            label: h.label,
+            icon: h.icon || "arrowUp",
+            onTap: () => run(h),
+        })),
+    });
+    return true;
 }
 
 // ── Helpers ────────────────────────────────────────────
@@ -1008,6 +1296,60 @@ function appendSeparator(out) { out.appendChild(el("hr", { className: "out-separ
 function resetBtn(label) { isRunning = false; const b = document.getElementById("run-btn"); if (b) { b.disabled = false; b.textContent = label; } }
 function defaultOut(line, stream, out) { appendLine(out, line, stream === "stderr" ? "error" : classifyLine(line)); }
 function defaultDone(label) { return (code, out) => { if (!out) return; appendSeparator(out); appendLine(out, code === 0 ? "Completado" : `Código ${code}`, code === 0 ? "success" : "error"); resetBtn(label); }; }
+
+// NUEVO (F2 -- motion premium): helpers compartidos de animación.
+const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// "Hero flight" de la badge al abrir una herramienta: la badge del Hub
+// "vuela" hasta la app-bar. Técnica de shared-element con GSAP: se pide
+// el rect del origen ANTES de cambiar de vista, y se anima el badge del
+// destino desde esa posición con un transform delta (predecible y sin
+// tocar el layout). Envuelto en try/catch: la navegación JAMÁS depende
+// de que la animación corra.
+function flyBadgeToToolbar(srcRect) {
+    try {
+        if (!srcRect || REDUCED_MOTION || !window.gsap) return;
+        const dest = appBarIcon.querySelector(".tool-badge");
+        if (!dest) return;
+        const r = dest.getBoundingClientRect();
+        if (!r.width) return;
+        gsap.fromTo(
+            dest,
+            {
+                x: srcRect.left - r.left,
+                y: srcRect.top - r.top,
+                scale: srcRect.width / r.width,
+                opacity: 0,
+                transformOrigin: "top left",
+            },
+            { x: 0, y: 0, scale: 1, opacity: 1, duration: 0.5, ease: "power3.out", clearProps: "transform,opacity" }
+        );
+    } catch (e) { /* sin animación -- la vista ya está montada, no pasa nada */ }
+}
+
+// Indicador deslizante de la tab bar de pilares: un solo elemento que se
+// mueve con GSAP a la tab activa (antes: solo cambio de color, el
+// "movimiento" entre tabs no existía).
+let pillarIndicatorReady = false;
+function movePillarIndicator() {
+    try {
+        const active = pillarTabs.find(t => t.classList.contains("is-active"));
+        if (!active || !pillarTabbar) return;
+        let ind = pillarTabbar.querySelector(".pillar-indicator");
+        if (!ind) {
+            ind = document.createElement("div");
+            ind.className = "pillar-indicator";
+            pillarTabbar.appendChild(ind);
+        }
+        const target = { x: active.offsetLeft, width: active.offsetWidth };
+        if (!pillarIndicatorReady || REDUCED_MOTION || !window.gsap) {
+            gsap?.set ? gsap.set(ind, target) : Object.assign(ind.style, { transform: `translateX(${target.x}px)`, width: `${target.width}px` });
+            pillarIndicatorReady = true;
+            return;
+        }
+        gsap.to(ind, { ...target, duration: 0.35, ease: "power3.out" });
+    } catch (e) { /* cosmético */ }
+}
 
 document.addEventListener("contextmenu", e => e.preventDefault());
 

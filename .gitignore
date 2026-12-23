@@ -23,19 +23,19 @@ dist-ssr
 *.sln
 *.sw?
 
-# Scripts locales de release/upload manual (release.ps1, upload.ps1, etc.):
-# NUNCA versionar estos -- históricamente terminaron con un token de GitHub
-# hardcodeado adentro (bug real, corregido a mano una vez, ver historial).
-# El flujo de release real de este proyecto usa curl + git credential fill
-# desde la sesión de IA, no estos scripts locales.
+# Local release scripts and signing material
 release.ps1
 upload.ps1
+*.jks
+*.keystore
+keystore.properties
 
 # Local tooling and notes
 graphify-out/
 CLAUDE.md
 .claude/
 .impeccable/
+.zcode/
+.continue/
 desktop.ini
 PLAN.md
-.continue/

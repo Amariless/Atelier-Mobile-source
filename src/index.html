@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Alejo Tools</title>
+  <title>Atelier</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="components.css" />
   <style id="themes-style"></style>
 </head>
 <body>
@@ -15,7 +16,7 @@
       </button>
       <span id="app-bar-icon"></span>
       <div id="app-bar-text">
-        <h1 id="app-bar-title">Alejo Tools</h1>
+        <h1 id="app-bar-title">Atelier</h1>
         <p id="app-bar-desc"></p>
       </div>
       <!-- NUEVO (pedido del usuario -- "el ícono de settings parece un
@@ -66,6 +67,26 @@
     </nav>
   </div>
   <style id="tool-style-override"></style>
+  <!-- NUEVO (F2 -- stack de motion premium, ver scripts/update-vendor.sh y
+       src/vendor/VERSIONS.md): scripts CLÁSICOS del boot -- exponen sus
+       globales (window.gsap, window.FloatingUIDOM) que main.js y cada
+       ui.js consumen. Van con defer y antes de main.js (que es module:
+       los modules se ejecutan después de los clásicos defer en orden de
+       documento). Orden importante: gsap ANTES de sus plugins (los
+       plugins se registran contra el core al cargar).
+       El resto de las librerías (three, Lottie, Chart.js, Embla,
+       PhotoSwipe, confetti, perfect-freehand, MorphSVG) NO se cargan acá:
+       se piden on-demand con loadVendor() de main.js -- solo paga el peso
+       quien usa la herramienta que las necesita. -->
+  <script src="/vendor/gsap.min.js" defer></script>
+  <script src="/vendor/Flip.min.js" defer></script>
+  <script src="/vendor/Draggable.min.js" defer></script>
+  <script src="/vendor/InertiaPlugin.min.js" defer></script>
+  <!-- floating-ui/dom (UMD) necesita el global FloatingUICore ya cargado:
+       en <script> clásico no hay resolución de dependencias, el orden
+       acá ES la dependencia. -->
+  <script src="/vendor/floating-ui.core.umd.min.js" defer></script>
+  <script src="/vendor/floating-ui.dom.umd.min.js" defer></script>
   <script src="/icons.js" defer></script>
   <script src="/lector-icons.js" defer></script>
   <script type="module" src="/main.js" defer></script>

@@ -23,7 +23,7 @@
 .nt-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -76,8 +76,8 @@
   color: var(--text-muted);
   font-size: .78rem;
 }
-.nt-chip--active { border-color: transparent; background: var(--accent-soft, rgba(234,179,8,.18)); color: var(--text); font-weight: 600; }
-.nt-chip--add { color: var(--accent, #eab308); border-style: dashed; }
+.nt-chip--active { border-color: transparent; background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.nt-chip--add { color: var(--accent); border-style: dashed; }
 .nt-chip-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 
 .nt-cat-title { font-weight: 700; font-size: .95rem; }
@@ -89,9 +89,9 @@
   padding: 10px 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-sm);
 }
-.nt-cat-name { flex: 1; font-size: .88rem; }
+.nt-cat-name { flex: 1; font-size: .85rem; }
 .nt-cat-delete { background: transparent; border: none; color: var(--text-muted); padding: 4px; display: flex; }
 .nt-cat-delete:active { color: var(--error); }
 
@@ -102,12 +102,12 @@
   padding: 14px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
 }
 .nt-cat-name-inp { width: 100%; }
 .nt-back-btn { background: transparent; border-color: transparent; color: var(--text-muted); }
 
-.nt-color-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.nt-color-row { display: flex; gap: 2px; justify-content: space-between; flex-wrap: wrap; }
 .nt-color-dot {
   width: 30px;
   height: 30px;
@@ -124,7 +124,7 @@
   min-height: 100px;
   resize: vertical;
   padding: 12px;
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -152,9 +152,9 @@
   padding: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
 }
-.nt-block-drawing-img { width: 100%; border-radius: 8px; background: #fff; }
+.nt-block-drawing-img { width: 100%; border-radius: var(--radius-sm); background: #fff; }
 .nt-block-drawing-actions { display: flex; justify-content: space-between; align-items: center; }
 
 .nt-inserter { display: flex; justify-content: center; padding: 4px 0; }
@@ -163,7 +163,7 @@
   height: 30px;
   border-radius: 50%;
   padding: 0;
-  font-size: 1.1rem;
+  font-size: 1.15rem;
   line-height: 1;
   background: transparent;
   color: var(--text-muted);
@@ -182,14 +182,14 @@
 .nt-draw-canvas {
   width: 100%;
   aspect-ratio: 640 / 420;
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: #fff;
   touch-action: none;
 }
 .nt-size-row { display: flex; gap: 8px; }
 .nt-size-btn { flex: 1; font-size: .82rem; padding: 8px; }
-.nt-size-btn--active { background: var(--accent, #eab308); color: white; border-color: transparent; }
+.nt-size-btn--active { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 
 /* NUEVO (bug real, arreglado): usada 3 veces en ui.js pero nunca definida
    acá -- cada tool.json carga UN solo style.css propio, la regla de

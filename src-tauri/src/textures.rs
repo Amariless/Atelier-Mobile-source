@@ -51,7 +51,11 @@ pub fn textures_set_config(app: AppHandle, folder: String) -> Result<(), String>
     let path = config_path(&app)?;
     let cfg = TexturesConfig { folder: folder.trim().to_string() };
     let s = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())
+    std::fs::write(&path, s).map_err(|e| e.to_string())?;
+    // La carpeta de texturas nueva entra (y la vieja sigue) en el scope
+    // del asset protocol -- las colecciones se muestran por asset://.
+    crate::refresh_asset_scope(&app);
+    Ok(())
 }
 
 // pub(crate): reusado por collections.rs -- las colecciones son

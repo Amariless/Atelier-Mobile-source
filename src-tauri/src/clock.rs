@@ -53,10 +53,29 @@ fn config_path(app: &AppHandle, file: &str) -> Result<PathBuf, String> {
     Ok(dir.join(file))
 }
 
+// NUEVO (auditoría -- hallazgo MEDIO): las 3 configs del Reloj escribían
+// con fs::write directo (no atómico) y leían colapsando corrupto a default
+// EN SILENCIO -- el próximo set_config pisaba la configuración anterior sin
+// rastro. Ahora: escritura atómica (storage::write_json) y, ante un JSON
+// corrupto, el original se RESGUARDA (quarantine) antes de devolver el
+// default -- nunca se pisa un archivo ilegible.
+fn config_read<T: serde::de::DeserializeOwned + Default>(app: &AppHandle, file: &str) -> Result<T, String> {
+    let path = config_path(app, file)?;
+    match crate::storage::read_json::<T>(&path) {
+        Ok(Some(cfg)) => Ok(cfg),
+        Ok(None) => Ok(T::default()),
+        Err(e) => Err(crate::storage::quarantine_corrupt(&path, e)),
+    }
+}
+
+fn config_write<T: serde::Serialize>(app: &AppHandle, file: &str, config: &T) -> Result<(), String> {
+    let path = config_path(app, file)?;
+    crate::storage::write_json(&path, config)
+}
+
 #[tauri::command]
 pub fn pomodoro_get_config(app: AppHandle) -> PomodoroConfig {
-    let Ok(path) = config_path(&app, "pomodoro_config.json") else { return PomodoroConfig::default() };
-    std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    config_read(&app, "pomodoro_config.json").unwrap_or_default()
 }
 
 #[tauri::command]
@@ -68,9 +87,7 @@ pub fn pomodoro_set_config(app: AppHandle, mut config: PomodoroConfig) -> Result
     config.short_break_minutes = config.short_break_minutes.clamp(1, 180);
     config.long_break_minutes = config.long_break_minutes.clamp(1, 180);
     config.long_break_interval = config.long_break_interval.clamp(1, 20);
-    let path = config_path(&app, "pomodoro_config.json")?;
-    let s = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())
+    config_write(&app, "pomodoro_config.json", &config)
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -86,15 +103,12 @@ pub struct WorldClockConfig {
 
 #[tauri::command]
 pub fn clock_get_worldclock_config(app: AppHandle) -> WorldClockConfig {
-    let Ok(path) = config_path(&app, "worldclock_config.json") else { return WorldClockConfig::default() };
-    std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    config_read(&app, "worldclock_config.json").unwrap_or_default()
 }
 
 #[tauri::command]
 pub fn clock_set_worldclock_config(app: AppHandle, config: WorldClockConfig) -> Result<(), String> {
-    let path = config_path(&app, "worldclock_config.json")?;
-    let s = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())
+    config_write(&app, "worldclock_config.json", &config)
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -111,15 +125,12 @@ pub struct WeatherConfig {
 
 #[tauri::command]
 pub fn clock_get_weather_config(app: AppHandle) -> WeatherConfig {
-    let Ok(path) = config_path(&app, "weather_config.json") else { return WeatherConfig::default() };
-    std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    config_read(&app, "weather_config.json").unwrap_or_default()
 }
 
 #[tauri::command]
 pub fn clock_set_weather_config(app: AppHandle, config: WeatherConfig) -> Result<(), String> {
-    let path = config_path(&app, "weather_config.json")?;
-    let s = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())
+    config_write(&app, "weather_config.json", &config)
 }
 
 #[derive(Serialize)]
@@ -145,7 +156,7 @@ pub async fn clock_get_weather(lat: f64, lon: f64) -> Result<WeatherInfo, String
     if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
         return Err("Coordenadas fuera de rango.".to_string());
     }
-    let client = crate::tls::client("AlejoToolsMobile-Weather/1.0", 15);
+    let client = crate::tls::client("Atelier-Weather/1.0", 15);
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day"
     );

@@ -66,29 +66,79 @@ fn migrate_note_value(mut v: serde_json::Value) -> serde_json::Value {
 // No colapsar un error de parseo (archivo corrupto) a "vacío" -- eso
 // borraría de facto todas las notas del usuario en la próxima escritura.
 // Solo "no existe todavía" cuenta como lista vacía.
+//
+// NUEVO (auditoría -- hallazgo GRAVE): además, antes una nota que fallara
+// la deserialización (un Block con "type" desconocido, un campo con otro
+// tipo...) se descartaba en silencio con filter_map(.ok()) -- y la próxima
+// notes_save/notes_delete ESCRIBÍA la lista ya filtrada: la nota perdida
+// se borraba del disco para siempre. Ahora las notas ilegibles NO se
+// descartan: viajan a notes_orphan.json (escritura atómica) y se
+// reintenta su parseo en cada lectura -- si una versión futura sabe
+// leerlas, vuelven solas; si nunca vuelve a parsearlas, el original
+// queda en disco para rescate manual en vez de desaparecer.
 fn read_all(app: &AppHandle) -> Result<Vec<Note>, String> {
+    let _guard = crate::storage::storage_lock();
+    read_all_locked(app)
+}
+
+fn read_all_locked(app: &AppHandle) -> Result<Vec<Note>, String> {
     let path = notes_path(app)?;
     let raw = match std::fs::read_to_string(&path) {
         Ok(s) => s,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e.to_string()),
     };
-    let values: Vec<serde_json::Value> = serde_json::from_str(&raw).map_err(|e| format!("notes.json corrupto: {e}"))?;
-    Ok(values
-        .into_iter()
-        .filter_map(|v| serde_json::from_value(migrate_note_value(v)).ok())
-        .collect())
+    let values: Vec<serde_json::Value> =
+        serde_json::from_str(&raw).map_err(|e| crate::storage::quarantine_corrupt(&path, format!("notes.json corrupto: {e}")))?;
+
+    let orphan_path = orphan_path(app)?;
+    let mut notes = Vec::new();
+    let mut orphans: Vec<serde_json::Value> = Vec::new();
+
+    // Reintento de huérfanos de lecturas anteriores -- primero, para que
+    // si ahora sí parsean se integren a la lista normal.
+    if let Ok(oraw) = std::fs::read_to_string(&orphan_path) {
+        if let Ok(ovalues) = serde_json::from_str::<Vec<serde_json::Value>>(&oraw) {
+            for v in ovalues {
+                match serde_json::from_value(migrate_note_value(v.clone())) {
+                    Ok(n) => notes.push(n),
+                    Err(_) => orphans.push(v),
+                }
+            }
+        }
+    }
+
+    for v in values {
+        match serde_json::from_value(migrate_note_value(v.clone())) {
+            Ok(n) => notes.push(n),
+            Err(_) => orphans.push(v),
+        }
+    }
+
+    // Persistir los huérfanos de ESTA lectura (atómico; si quedó vacío y
+    // no había archivo, no escribir nada).
+    if !orphans.is_empty() {
+        crate::storage::write_json(&orphan_path, &orphans)?;
+    } else if orphan_path.exists() {
+        // Todas las huérfanas de antes ya parsearon -- el resguardo ya no
+        // hace falta.
+        let _ = std::fs::remove_file(&orphan_path);
+    }
+
+    Ok(notes)
+}
+
+fn orphan_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(notes_path(app)?.with_file_name("notes_orphan.json"))
 }
 
 // Escritura atómica vía archivo temporal + rename -- un crash o corte de
 // energía a mitad de la escritura nunca deja notes.json truncado o
-// corrupto (rename es atómico dentro del mismo filesystem).
+// corrupto (rename es atómico dentro del mismo filesystem). Ahora vía
+// storage::write_json (helper común del proyecto).
 fn write_all(app: &AppHandle, notes: &[Note]) -> Result<(), String> {
     let path = notes_path(app)?;
-    let s = serde_json::to_string_pretty(notes).map_err(|e| e.to_string())?;
-    let tmp_path = PathBuf::from(format!("{}.tmp", path.to_string_lossy()));
-    std::fs::write(&tmp_path, s).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp_path, &path).map_err(|e| e.to_string())
+    crate::storage::write_json(&path, &notes)
 }
 
 fn now_millis() -> i64 {
@@ -117,7 +167,8 @@ pub fn notes_list(app: AppHandle) -> Result<Vec<Note>, String> {
 
 #[tauri::command]
 pub fn notes_save(app: AppHandle, id: Option<String>, blocks: Vec<Block>, category_id: Option<String>) -> Result<Note, String> {
-    let mut notes = read_all(&app)?;
+    let _guard = crate::storage::storage_lock();
+    let mut notes = read_all_locked(&app)?;
     let now = now_millis();
     let note = if let Some(id) = id.filter(|id| !id.is_empty()) {
         if let Some(existing) = notes.iter_mut().find(|n| n.id == id) {
@@ -149,7 +200,8 @@ pub fn notes_save(app: AppHandle, id: Option<String>, blocks: Vec<Block>, catego
 
 #[tauri::command]
 pub fn notes_delete(app: AppHandle, id: String) -> Result<(), String> {
-    let mut notes = read_all(&app)?;
+    let _guard = crate::storage::storage_lock();
+    let mut notes = read_all_locked(&app)?;
     notes.retain(|n| n.id != id);
     write_all(&app, &notes)
 }
@@ -174,14 +226,26 @@ fn categories_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn read_categories(app: &AppHandle) -> Result<Vec<NoteCategory>, String> {
+    // NUEVO (auditoría -- hallazgo GRAVE): antes `.ok().and_then(from_str.ok())
+    // .unwrap_or_default()` colapsaba un note_categories.json corrupto a
+    // vacío y el próximo notes_categories_save/delete ESCRIBÍA la lista
+    // vacía: todas las categorías del usuario, perdidas. Ahora el corrupto
+    // se resguarda (quarantine) y se devuelve vacío solo tras resguardarlo
+    // -- el original nunca se pisa.
     let path = categories_path(app)?;
-    Ok(std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default())
+    match crate::storage::read_json::<Vec<NoteCategory>>(&path) {
+        Ok(Some(cats)) => Ok(cats),
+        Ok(None) => Ok(Vec::new()),
+        Err(e) => Err(crate::storage::quarantine_corrupt(&path, e)),
+    }
 }
 
 fn write_categories(app: &AppHandle, cats: &[NoteCategory]) -> Result<(), String> {
+    // NUEVO (auditoría): antes fs::write directo -- NO atómico (a
+    // diferencia de notes.json), lo que hacía la corrupción de arriba
+    // probable. Ahora vía helper común (tmp + rename).
     let path = categories_path(app)?;
-    let s = serde_json::to_string_pretty(cats).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())
+    crate::storage::write_json(&path, &cats)
 }
 
 #[tauri::command]
@@ -195,6 +259,7 @@ pub fn notes_categories_save(app: AppHandle, name: String, color: String) -> Res
     if name.is_empty() {
         return Err("El nombre de la categoría no puede estar vacío.".to_string());
     }
+    let _guard = crate::storage::storage_lock();
     let mut cats = read_categories(&app)?;
     if cats.iter().any(|c| c.name.eq_ignore_ascii_case(&name)) {
         return Err("Ya existe una categoría con ese nombre.".to_string());
@@ -216,7 +281,8 @@ pub fn notes_categories_delete(app: AppHandle, id: String) -> Result<(), String>
     // mitad de camino, en el peor caso queda una categoría "huérfana" sin
     // notas que la usen (inofensivo) -- nunca una nota colgando de un id
     // de categoría que ya no existe.
-    let mut notes = read_all(&app)?;
+    let _guard = crate::storage::storage_lock();
+    let mut notes = read_all_locked(&app)?;
     let mut changed = false;
     for n in notes.iter_mut() {
         if n.category_id.as_deref() == Some(id.as_str()) {

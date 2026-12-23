@@ -203,8 +203,9 @@ pub fn clean_title(raw: &str, channel: &str) -> String {
 }
 
 fn sanitize_filename(name: &str) -> String {
-    let s = INVALID_FS_CHARS.replace_all(name.trim(), "").trim().to_string();
-    if s.is_empty() { "cancion".to_string() } else { s }
+    // NUEVO: delega en el helper común de storage.rs (misma regex, antes
+    // duplicada acá y en collections.rs).
+    crate::storage::sanitize_filename(name, "cancion")
 }
 
 fn fmt_dur(secs: i64) -> String {
@@ -282,10 +283,17 @@ pub fn dl_set_config(app: AppHandle, folder: String) -> Result<(), String> {
     let path = config_path(&app)?;
     let cfg = DownloaderConfig { folder: folder.trim().to_string() };
     let s = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())
+    std::fs::write(&path, s).map_err(|e| e.to_string())?;
+    // La carpeta de música nueva entra (y la vieja sigue) en el scope del
+    // asset protocol -- el reproductor sirve los .mp3 por asset://.
+    crate::refresh_asset_scope(&app);
+    Ok(())
 }
 
-fn music_dir(app: &AppHandle) -> PathBuf {
+// pub(crate): lib.rs la usa para armar el scope del asset protocol en
+// runtime (refresh_asset_scope) -- las previews de música se reproducen
+// por asset:// y su carpeta es la que el usuario configure acá.
+pub(crate) fn music_dir(app: &AppHandle) -> PathBuf {
     PathBuf::from(dl_get_config(app.clone()).folder)
 }
 
@@ -848,9 +856,22 @@ pub async fn dl_list_downloads(app: AppHandle) -> Result<Vec<DownloadedFile>, St
 /// `path` arbitrario llegando por invoke() no debería poder borrar/renombrar
 /// cualquier archivo del teléfono, aunque hoy solo lo llame el propio ui.js
 /// de esta herramienta.
+///
+/// NUEVO (auditoría -- hallazgo GRAVE): si la carpeta no estaba configurada
+/// (default "" = el gate del frontend debería impedir llegar acá, pero el
+/// backend no validaba) o fue borrada, `canonicalize` fallaba y quedaba
+/// `canon_dir = ""` -- y `Path::starts_with("")` es TRUE para cualquier
+/// ruta absoluta, con lo que TODA la validación era un no-op y
+/// dl_delete_file/dl_rename_file aceptaban borrar cualquier archivo del
+/// teléfono, justo en el estado default de la app. Ahora el dir vacío y el
+/// dir inexistente son errores explícitos, nunca un prefijo vacío.
 fn ensure_in_music_dir(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
     let dir = music_dir(app);
-    let canon_dir = std::fs::canonicalize(&dir).unwrap_or(dir);
+    if dir.as_os_str().is_empty() {
+        return Err("Todavía no configuraste la carpeta de Música.".to_string());
+    }
+    let canon_dir = std::fs::canonicalize(&dir)
+        .map_err(|_| "La carpeta de Música configurada ya no existe.".to_string())?;
     let p = PathBuf::from(path);
     let canon_p = std::fs::canonicalize(&p).map_err(|_| "Archivo no encontrado.".to_string())?;
     if !canon_p.starts_with(&canon_dir) {
@@ -892,7 +913,23 @@ pub async fn dl_download(app: AppHandle, url: String, title: String, artist: Str
         return Err("Falta el permiso \"Acceso a todos los archivos\" -- pedilo desde Sincronización o en Ajustes del sistema.".to_string());
     }
 
+    // NUEVO (auditoría): la url iba cruda al puente de yt-dlp sin validar
+    // el esquema -- se limita a http(s) (yt-dlp no tiene business con
+    // file:// ni con esquemas internos de Android).
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("URL no soportada (solo http/https).".to_string());
+    }
+
     let dir = music_dir(&app);
+    // NUEVO (auditoría -- hallazgo MEDIO): con la carpeta sin configurar,
+    // create_dir_all("") devolvía Ok y dir.join(nombre) producía una ruta
+    // RELATIVA ("Canción.mp3") que le pasábamos tal cual al puente -- el
+    // archivo aterrizaba donde cayera el CWD del proceso, invisible para
+    // dl_list_downloads. Ahora es un error explícito (mismo criterio que
+    // ensure_in_music_dir).
+    if dir.as_os_str().is_empty() {
+        return Err("Configurá primero la carpeta de destino en la pestaña Descargas.".to_string());
+    }
     tokio::fs::create_dir_all(&dir).await.map_err(|e| format!("No se pudo crear la carpeta de destino: {e}"))?;
 
     let base_name = if !artist.trim().is_empty() {

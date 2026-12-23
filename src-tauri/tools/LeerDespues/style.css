@@ -1,0 +1,55 @@
+/* style.css — Leer después (F4b). Sobre components.css (ui-btn/ui-card/
+   ui-empty/ui-seg). */
+.ldp-root { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
+
+.ldp-group { display: flex; flex-direction: column; gap: 8px; }
+.ldp-group-title {
+  font-size: .72rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text-muted);
+  margin: 12px 4px 2px;
+  display: flex; align-items: center; gap: 8px;
+}
+.ldp-group-count {
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  border-radius: var(--radius-pill);
+  padding: 1px 8px;
+  font-size: .75rem;
+  font-weight: 600;
+}
+
+.ldp-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: transform .12s var(--ease);
+}
+.ldp-item:active { transform: scale(.98); }
+.ldp-item--read { opacity: .62; }
+.ldp-item-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--accent);
+  flex: 0 0 auto;
+}
+.ldp-item--read .ldp-item-dot { background: var(--surface-sunken); border: 1px solid var(--border); }
+.ldp-item-info { flex: 1; min-width: 0; }
+.ldp-item-title {
+  font-size: .93rem; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ldp-item-sub { font-size: .78rem; color: var(--text-muted); margin-top: 2px;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ldp-item-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+
+.ldp-reader { display: flex; flex-direction: column; gap: 12px; }
+.ldp-reader-title { font-size: 1.15rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+.ldp-reader-text {
+  font-size: .98rem; line-height: 1.65;
+  white-space: pre-wrap; word-break: break-word;
+}
+.ldp-note { font-size: .82rem; color: var(--text-muted); line-height: 1.45; }

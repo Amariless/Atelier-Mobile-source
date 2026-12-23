@@ -32,12 +32,12 @@
   padding: 9px 4px;
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
   font-size: .85rem;
   font-weight: 600;
 }
-.ld-tab--active { background: var(--accent, #0ea5e9); border-color: transparent; color: white; }
+.ld-tab--active { background: var(--accent); border-color: transparent; color: var(--on-accent); }
 
 /* NUEVO: envuelve todo lo que va debajo de .ld-tabs (antes eran hijos
    directos de .ld-root) para poder engancharle el gesto de swipe sin que
@@ -61,7 +61,7 @@
   color: var(--text-muted);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-sm);
 }
 
 .ld-perm-card {
@@ -69,10 +69,10 @@
   padding: 14px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
 }
 .ld-status-title { font-weight: 700; margin-bottom: 4px; }
-.ld-status-sub { font-size: .84rem; color: var(--text-muted); }
+.ld-status-sub { font-size: .85rem; color: var(--text-muted); }
 .ld-perm-card ~ button { margin: 0 16px; }
 
 .ld-empty, .ld-error {
@@ -99,13 +99,13 @@
   padding: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
 }
 .ld-item-thumb {
   flex: 0 0 auto;
   width: 52px;
   height: 68px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--surface-alt);
   color: var(--text-muted);
   display: flex;
@@ -115,6 +115,7 @@
 }
 .ld-item-thumb-img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .ld-item-thumb-text {
+  /* impeccable-disable-next-line: miniatura decorativa de una página, no es texto de la interfaz */
   font-size: .5rem;
   line-height: 1.25;
   padding: 4px;
@@ -127,14 +128,14 @@
 .ld-item-main { flex: 1; min-width: 0; }
 .ld-item-badge {
   display: inline-block;
-  font-size: .66rem;
+  font-size: .75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: .03em;
   color: white;
-  background: var(--accent, #0ea5e9);
+  background: var(--accent);
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   margin-bottom: 3px;
 }
 .ld-item-name {
@@ -199,7 +200,7 @@
   width: calc(100% - 40px);
   max-width: 400px;
   background: var(--surface);
-  border-radius: var(--radius-lg, 16px);
+  border-radius: var(--radius-lg);
   padding: 18px;
   display: flex;
   flex-direction: column;
@@ -214,7 +215,7 @@
 .ld-props-row { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .ld-props-row:last-of-type { border-bottom: none; }
 .ld-props-label { font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .03em; }
-.ld-props-value { font-size: .86rem; word-break: break-word; }
+.ld-props-value { font-size: .85rem; word-break: break-word; }
 
 /* ── Lector a pantalla completa ── */
 .ld-reader {
@@ -264,7 +265,7 @@
 .ld-reader-title {
   flex: 1;
   min-width: 0;
-  font-size: .86rem;
+  font-size: .85rem;
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -288,7 +289,7 @@
   align-items: center;
   font-size: .78rem;
 }
-.ld-reader-toggle--active { background: var(--accent, #0ea5e9); color: white; }
+.ld-reader-toggle--active { background: var(--accent); color: var(--on-accent); }
 
 /* ── PDF: cuadrícula de páginas con scroll nativo ── */
 .ld-pdf-scroll { position: absolute; inset: 0; -webkit-overflow-scrolling: touch; }
@@ -302,7 +303,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #111;
+  background: #141414;
   overflow: hidden;
 }
 .ld-pdf-slot--zoomed { overflow: auto; align-items: flex-start; justify-content: flex-start; }
@@ -345,8 +346,8 @@
 .ld-pdf-slot-placeholder {
   width: 60%;
   height: 60%;
-  border-radius: 8px;
-  background: linear-gradient(90deg, #1c1c1c 25%, #262626 37%, #1c1c1c 63%);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, #141414 25%, color-mix(in srgb, #141414 88%, #fff) 37%, #141414 63%);
   background-size: 400% 100%;
   animation: ld-shimmer 1.4s ease infinite;
 }
@@ -378,7 +379,7 @@
   padding: 12px 14px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 8px);
-  font-size: .88rem;
+  border-radius: var(--radius-sm);
+  font-size: .85rem;
 }
-.ld-book-toc-item--active { border-color: var(--accent, #0ea5e9); color: var(--accent, #0ea5e9); font-weight: 700; }
+.ld-book-toc-item--active { border-color: var(--accent); color: var(--accent); font-weight: 700; }

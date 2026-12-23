@@ -1,4 +1,4 @@
-// lib.rs — shell de Alejo Tools Mobile.
+// lib.rs — shell de Atelier.
 //
 // Mismo patrón de descubrimiento de herramientas que la app de escritorio
 // (alejo-tools/src-tauri/src/lib.rs): cada carpeta en tools/ con un
@@ -36,10 +36,16 @@ mod epub;
 mod expenses;
 mod favorites;
 mod folder_picker;
+mod haptic;
 mod installer;
+mod links;
 mod notes;
+mod pomodoro;
 mod pdf;
+mod push;
+mod scanner;
 mod scene_prompts;
+mod share;
 mod storage;
 mod syncthing;
 mod textures;
@@ -158,15 +164,81 @@ fn get_themes_css() -> String {
     read_embedded("Settings/themes.css").unwrap_or_default()
 }
 
+/// NUEVO (auditoría de seguridad): el scope del asset protocol ya NO es
+/// ["**"] en tauri.conf.json (eso, combinado con MANAGE_EXTERNAL_STORAGE,
+/// dejaba servir CUALQUIER archivo del teléfono por asset:// a partir de
+/// una sola XSS en el webview). Se arma en runtime con SOLO los
+/// directorios que la app realmente expone por asset://: los privados de
+/// la app (cache: previews de música, captures; data/local-data) y las
+/// carpetas que el usuario configuró (Música para el reproductor,
+/// Texturas para las colecciones). Se vuelve a llamar cuando el usuario
+/// cambia alguna de esas carpetas (dl_set_config / textures_set_config).
+pub fn refresh_asset_scope(app: &tauri::AppHandle) {
+    use tauri::Manager;
+
+    let scope = app.asset_protocol_scope();
+    let allow = |p: std::path::PathBuf| {
+        // Carpeta sin configurar todavía ("" = default en ambos configs):
+        // nada que permitir, el gate del frontend la pide primero.
+        if p.as_os_str().is_empty() {
+            return;
+        }
+        let _ = scope.allow_directory(&p, true);
+    };
+    if let Ok(p) = app.path().app_cache_dir() { allow(p); }
+    if let Ok(p) = app.path().app_data_dir() { allow(p); }
+    if let Ok(p) = app.path().app_local_data_dir() { allow(p); }
+    allow(downloader::music_dir(app));
+    allow(textures::textures_dir(app));
+}
+
+/// Limpieza de arranque: si quedó el .apk de una actualización anterior
+/// (update.rs ya no lo borra a los 45 s -- ver comentario ahí -- porque
+/// si el usuario tarda en aceptar el diálogo del instalador, la URI
+/// content:// dejaba de resolver y la instalación fallaba sin
+/// explicación), se elimina ahora: a esta altura o se instaló o ya no
+/// sirve. El nombre es fijo, ver update_apk_path en update.rs.
+fn cleanup_stale_update_apk(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    if let Ok(dir) = app.path().app_cache_dir() {
+        let _ = std::fs::remove_file(dir.join("atelier-update.apk"));
+    }
+}
+
+// NUEVO (auditoría -- contrato roto latente): main.js invoca `run_tool` y
+// `kill_tool` (el patrón de ESCRITORIO: shellear tool.py con Python, que
+// acá a propósito no existe) pero nunca estuvieron registrados en el
+// invoke_handler -- hoy es inofensivo porque ninguna tool mobile usa el
+// renderer "text", pero una tool futura sin `input` (default "text")
+// mostraría "command run_tool not found" en pantalla. Se registran como
+// no-ops con error claro: si algo llega acá es que una tool espera un
+// backend de subproceso que la app móvil no tiene.
+#[tauri::command]
+fn run_tool(_tool_id: String, _args: Vec<String>) -> Result<(), String> {
+    Err("Esta herramienta no tiene backend de subproceso en la app móvil.".to_string())
+}
+
+#[tauri::command]
+fn kill_tool(_tool_id: String) -> Result<(), String> {
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            refresh_asset_scope(app.handle());
+            cleanup_stale_update_apk(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             list_tools,
             get_tool_style,
             get_tool_ui,
             get_themes_css,
+            run_tool,
+            kill_tool,
             // Favoritos del Hub (además de las herramientas "persistent")
             favorites::favorites_list,
             favorites::favorites_set,
@@ -192,8 +264,39 @@ pub fn run() {
             syncthing::sync_resolve_conflict,
             syncthing::sync_find_duplicate_files,
             syncthing::sync_delete_files,
+            // F3: diagnóstico de conexión (Syncthing instalado/parado/ok)
+            syncthing::sync_diagnose,
+            syncthing::sync_launch_syncthing,
             storage::sync_check_storage_permission,
             storage::sync_request_storage_permission,
+            // Haptics (F2 del rediseño: micro-vibraciones de ui-kit.js)
+            haptic::haptic_feedback,
+            // Aviso nativo al terminar una fase del Pomodoro
+            pomodoro::pomodoro_alert,
+            // Share unificado (F4: selector global de "qué hago con esto")
+            share::share_take_pending_all,
+            share::share_read_file_as_data_url,
+            // Enviar a la PC (F4c: carpeta Syncthing bidireccional)
+            push::push_get_config,
+            push::push_set_config,
+            push::push_send_text,
+            push::push_send_file,
+            push::push_list_sent,
+            push::push_list_received,
+            push::push_delete_received,
+            // Leer después (F4b: cola de enlaces + lectura offline)
+            links::links_list,
+            links::links_add,
+            links::links_mark_read,
+            links::links_delete,
+            links::links_fetch,
+            links::links_save_content,
+            // Escáner de Documentos (F4a: ML Kit + filtros + PDF)
+            scanner::scanner_get_config,
+            scanner::scanner_set_config,
+            scanner::scan_start,
+            scanner::scan_poll,
+            scanner::scanner_export_pdf,
             // Descargar Música (yt-dlp vía youtubedl-android)
             downloader::dl_fetch_info,
             downloader::dl_search,

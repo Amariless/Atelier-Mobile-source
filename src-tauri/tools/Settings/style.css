@@ -7,7 +7,7 @@
 .st-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -35,7 +35,7 @@
   padding: 10px 12px;
 }
 .st-folder-info { flex: 1; min-width: 0; }
-.st-folder-label { font-size: .88rem; font-weight: 600; }
+.st-folder-label { font-size: .85rem; font-weight: 600; }
 .st-folder-path {
   margin-top: 2px;
   font-size: .74rem;
@@ -62,7 +62,7 @@
 
 .st-progress {
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--surface-alt);
   overflow: hidden;
 }

@@ -22,7 +22,10 @@
 // Rust a propósito -- es puramente de presentación/navegación).
 const TOOL_PILLAR = {
     syncmanager:      "connect",
+    enviar:           "connect", // F4c: enviar a la PC (carpeta Syncthing)
     descargarmusica:  "connect",
+    leerdespues:      "product", // F4b: cola de enlaces
+    escanerodocs:     "product", // F4a: escáner de documentos
     lectordocs:       "connect",
     reloj:            "product",
     ideasrapidas:     "product",
@@ -166,7 +169,10 @@ function glyph(name, size = 22) {
 
 const TOOL_GLYPH = {
     syncmanager: "sync",
+    enviar: "arrowUp",
     descargarmusica: "music",
+    leerdespues: "bookmark",
+    escanerodocs: "doc",
     reloj: "clock",
     ideasrapidas: "note",
     gastos: "money",
