@@ -69,6 +69,17 @@ fn version_gt(a: &str, b: &str) -> bool {
     false
 }
 
+/// Elige el .apk del release: en arm64, el que lleva solo esa arquitectura
+/// ("atelier-arm64.apk", la mitad de peso); en el resto, el que sirve para todas.
+fn pick_apk(names: &[&str], arch: &str) -> Option<usize> {
+    let apks = || names.iter().enumerate().filter(|(_, n)| n.to_lowercase().ends_with(".apk"));
+    let is_arm64 = |n: &str| n.to_lowercase().contains("arm64");
+    apks()
+        .find(|(_, n)| is_arm64(n) == (arch == "aarch64"))
+        .or_else(|| apks().find(|(_, n)| !is_arm64(n)))
+        .map(|(i, _)| i)
+}
+
 #[tauri::command]
 pub async fn check_for_update() -> Result<UpdateInfo, String> {
     let current_version = env!("CARGO_PKG_VERSION").to_string();
@@ -94,9 +105,9 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
     let release: GhRelease = resp.json().await.map_err(|e| format!("Respuesta inesperada de GitHub: {e}"))?;
     let latest = release.tag_name.trim_start_matches('v').to_string();
     let is_newer = version_gt(&latest, &current_version);
-    let apk_url = release.assets.iter()
-        .find(|a| a.name.to_lowercase().ends_with(".apk"))
-        .map(|a| a.browser_download_url.clone());
+    let names: Vec<&str> = release.assets.iter().map(|a| a.name.as_str()).collect();
+    let apk_url = pick_apk(&names, std::env::consts::ARCH)
+        .map(|i| release.assets[i].browser_download_url.clone());
 
     let message = if !is_newer {
         format!("Ya tenés la última versión ({current_version}).")
@@ -247,4 +258,24 @@ pub async fn download_and_install_update(app: AppHandle, url: String) -> Result<
     });
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picks_the_apk_for_the_phone() {
+        let both = ["atelier-arm64.apk", "atelier-arm64.apk.sha256", "atelier.apk"];
+        assert_eq!(pick_apk(&both, "aarch64"), Some(0));
+        assert_eq!(pick_apk(&both, "arm"), Some(2));
+        assert_eq!(pick_apk(&["atelier.apk.sha256", "atelier.apk"], "aarch64"), Some(1));
+        assert_eq!(pick_apk(&["atelier-arm64.apk"], "arm"), None);
+    }
+
+    #[test]
+    fn compares_versions_as_numbers() {
+        assert!(version_gt("10.0.0", "2.0.0"));
+        assert!(!version_gt("0.1.50", "0.1.50"));
+    }
 }

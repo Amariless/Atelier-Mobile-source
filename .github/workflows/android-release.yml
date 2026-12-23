@@ -1,6 +1,6 @@
 name: Build Android APK
 
-# Run by hand. Builds the universal release APK and leaves it as an artifact.
+# Run by hand. Builds two release APKs (arm64 only, and arm64 + armv7) as artifacts.
 # Without the signing secrets the APK is unsigned; publishing is a separate,
 # manual step, so this workflow needs no token for other repositories.
 # Optional secrets, to sign with the key of the versions already installed:
@@ -102,14 +102,14 @@ jobs:
           printf 'keyAlias=%s\npassword=%s\nstoreFile=%s\n' "$KEY_ALIAS" "$KEY_PASSWORD" "$RUNNER_TEMP/keystore.jks" > keystore.properties
 
       - name: Compilar APK
-        run: npx tauri android build --apk
-
-      - name: Preparar el APK
         run: |
-          f=$(find src-tauri/gen/android/app/build/outputs/apk -iname "*release*.apk" | sort | head -1)
-          test -n "$f" || { echo "No se generó ningún .apk"; exit 1; }
-          mkdir -p out && cp "$f" out/atelier.apk
-          cd out && sha256sum atelier.apk > atelier.apk.sha256
+          mkdir -p out
+          take() { f=$(find src-tauri/gen/android/app/build/outputs/apk -iname "*release*.apk" | sort | head -1); test -n "$f"; cp "$f" "out/$1"; rm "$f"; }
+          npx tauri android build --apk --target aarch64
+          take atelier-arm64.apk
+          npx tauri android build --apk --target aarch64 --target armv7
+          take atelier.apk
+          cd out && for f in *.apk; do sha256sum "$f" > "$f.sha256"; done
 
       - uses: actions/upload-artifact@v4
         with:

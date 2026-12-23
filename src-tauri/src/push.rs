@@ -4,7 +4,7 @@
 // Syncthing ya sincroniza con la PC -- el transporte lo hace
 // Syncthing-Android (ver syncthing.rs), acá solo hay archivos.
 //
-// Estructura dentro de la carpeta configurada (ej. "AlejoPush"):
+// Estructura dentro de la carpeta configurada (ej. "Compartida"):
 //   to_pc/     -- lo que se envía desde el teléfono (Archivos y textos).
 //   from_pc/   -- lo que el usuario suelta en la PC y quiere ver acá
 //                 (bandeja "Recibidos").

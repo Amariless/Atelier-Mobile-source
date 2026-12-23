@@ -63,7 +63,7 @@ registerRenderer("enviar", {
             root.innerHTML = "";
             const gate = el("div", { className: "ui-gate" });
             gate.appendChild(el("p", {
-                textContent: "Elegí la carpeta que Syncthing sincroniza con tu PC (por ejemplo AlejoPush). " +
+                textContent: "Elegí la carpeta que Syncthing sincroniza con tu PC (por ejemplo, Compartida). " +
                     "Los envíos van a to_pc/ y lo que copies en from_pc/ en la PC aparece en Recibidos.",
             }));
             const pick = el("button", { className: "ui-btn ui-btn--primary", textContent: "Elegir carpeta" });

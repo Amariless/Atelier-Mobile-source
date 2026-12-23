@@ -134,9 +134,8 @@ body {
   display: flex;
   gap: 2px;
   padding: 6px calc(6px + env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) calc(6px + env(safe-area-inset-left, 0px));
-  background: color-mix(in srgb, var(--surface) 75%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  /* Opaco: no hay contenido debajo de la barra y el blur cuesta en móviles modestos. */
+  background: color-mix(in srgb, var(--surface) 75%, var(--bg));
   border-top: 1px solid var(--border);
   order: 3;
 }
@@ -187,9 +186,8 @@ body {
   align-items: center;
   gap: 12px;
   padding: calc(env(safe-area-inset-top, 0px) + 16px) 20px 16px;
-  background: color-mix(in srgb, var(--surface) 75%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  /* Opaco: no hay contenido debajo de la barra y el blur cuesta en móviles modestos. */
+  background: color-mix(in srgb, var(--surface) 75%, var(--bg));
   border-bottom: 1px solid var(--border);
   position: relative;
   z-index: 10;
