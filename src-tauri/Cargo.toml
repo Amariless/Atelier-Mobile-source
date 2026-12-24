@@ -83,7 +83,7 @@ sha2 = "0.10"
 # único método de compresión que usan los .epub reales (el archivo
 # "mimetype" va STORED sin comprimir por spec, eso ya lo soporta el crate
 # sin features extra).
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 # NUEVO (instalador in-app de actualizaciones, ver installer.rs): Android
 # no deja pedirle a otra app (el instalador de paquetes del sistema) que

@@ -572,3 +572,35 @@ pub fn book_set_currently_reading(app: AppHandle, path: String, value: bool) -> 
     entry.currently_reading = value;
     write_all_progress(&app, &all)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+
+    /// Un EPUB como los de verdad: mimetype sin comprimir, el resto con deflate y un capítulo con acento y espacio.
+    #[test]
+    fn lee_un_epub_comprimido_con_nombres_acentuados() {
+        let path = std::env::temp_dir().join(format!("atelier-prueba-{}.epub", std::process::id()));
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let deflate = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let mut add = |name: &str, opts: SimpleFileOptions, body: &str| {
+            z.start_file(name, opts).unwrap();
+            z.write_all(body.as_bytes()).unwrap();
+        };
+        add("mimetype", SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored), "application/epub+zip");
+        add("META-INF/container.xml", deflate, r#"<container><rootfiles><rootfile full-path="OEBPS/libro.opf"/></rootfiles></container>"#);
+        add("OEBPS/libro.opf", deflate, r#"<package><metadata><dc:title>Prueba</dc:title></metadata><manifest><item id="c1" href="Cap%C3%ADtulo%201.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#);
+        add("OEBPS/Capítulo 1.xhtml", deflate, "<html><body><p>Había una vez</p></body></html>");
+        z.finish().unwrap();
+
+        let parsed = parse_epub(path.to_str().unwrap());
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        let parsed = parsed.unwrap();
+        assert_eq!(parsed.spine, vec!["OEBPS/Capítulo 1.xhtml".to_string()]);
+        let chapter = zip_read_entry(&mut zip, &parsed.spine[0]).unwrap();
+        assert!(String::from_utf8(chapter).unwrap().contains("Había una vez"));
+        std::fs::remove_file(&path).unwrap();
+    }
+}
