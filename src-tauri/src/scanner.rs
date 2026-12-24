@@ -179,7 +179,7 @@ fn build_pdf(pages: &[ScanPageInput]) -> Result<Vec<u8>, String> {
 
         // Image XObject con el JPEG crudo (DCTDecode).
         let head = format!(
-            "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n",
+            "{img_id} 0 obj\n<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n",
             p.width, p.height, bytes.len()
         );
         let mut img = head.into_bytes();
@@ -286,7 +286,7 @@ mod tests {
         };
         let sx = find(pdf, b"startxref").expect("debe haber startxref");
         // La línea siguiente a "startxref" es el offset (dígitos).
-        let after = &pdf[sx + b"startxref".len()..];
+        let after = &pdf[sx + b"startxref\n".len()..];
         let num_end = after.iter().position(|b| !b.is_ascii_digit()).expect("número tras startxref");
         let xref_pos: usize = std::str::from_utf8(&after[..num_end]).unwrap().trim().parse().expect("startxref numérico");
         assert_eq!(&pdf[xref_pos..xref_pos + 4], b"xref", "startxref debe caer en 'xref'");
@@ -346,22 +346,17 @@ mod tests {
         }
     }
 
+    /// Escribe un PDF con dos JPEG de verdad (ruta en SCAN_JPEG) para abrirlo con un visor.
+    #[test]
+    #[ignore]
+    fn pdf_con_jpeg_real() {
+        let jpeg = std::fs::read(std::env::var("SCAN_JPEG").unwrap()).unwrap();
+        let hoja = || ScanPageInput { data_base64: crate::textures::base64_encode(&jpeg), width: 800, height: 1000 };
+        std::fs::write(std::env::var("SCAN_OUT").unwrap(), build_pdf(&[hoja(), hoja()]).unwrap()).unwrap();
+    }
+
     #[test]
     fn pdf_sin_paginas_falla_con_mensaje() {
         assert!(build_pdf(&[]).is_err());
     }
-#[test]
-fn dbg_tail() {
-    let pages: Vec<ScanPageInput> = (0..2).map(page).collect();
-    let pdf = build_pdf(&pages).unwrap();
-    let s = String::from_utf8_lossy(&pdf);
-    let tail: String = s.chars().rev().take(600).collect::<Vec<_>>().into_iter().rev().collect();
-    println!("TAIL:\n{tail}");
-    let xref_pos: usize = s.rfind("startxref").and_then(|i| s[i..].lines().nth(1)).and_then(|l| l.trim().parse().ok()).unwrap();
-    println!("xref_pos={xref_pos}");
-    let from = &s[xref_pos..];
-    println!("FROM xref_pos:\n{from}");
-    panic!("debug");
-}
-
 }
