@@ -1,6 +1,6 @@
 [package]
 name = "alejo-tools-mobile"
-version = "0.1.50"
+version = "1.0.0"
 description = "Atelier"
 authors = ["Amariles"]
 edition = "2021"

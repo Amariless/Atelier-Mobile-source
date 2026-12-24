@@ -360,8 +360,8 @@ registerRenderer("reloj", {
         function scheduleAlert() {
             const p = S.pomodoro;
             const [title, body] = p.phase === "work"
-                ? ["Hora de descansar", "Terminó tu sesión de trabajo."]
-                : ["Volvé al trabajo", "Terminó el descanso."];
+                ? [window.AtelierI18n.t("Hora de descansar"), window.AtelierI18n.t("Terminó tu sesión de trabajo.")]
+                : [window.AtelierI18n.t("Volvé al trabajo"), window.AtelierI18n.t("Terminó el descanso.")];
             if (!S.notificationsAsked) {
                 S.notificationsAsked = true;
                 invoke("pomodoro_alert", { action: "permission" }).catch(() => {});
@@ -578,12 +578,12 @@ registerRenderer("reloj", {
         // ── Reloj mundial ──
         function fmtCityTime(tz) {
             try {
-                return new Intl.DateTimeFormat("es-AR", { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date());
+                return new Intl.DateTimeFormat(window.AtelierI18n.locale, { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date());
             } catch (e) { return "--:--:--"; }
         }
         function fmtCityDate(tz) {
             try {
-                return new Intl.DateTimeFormat("es-AR", { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(new Date());
+                return new Intl.DateTimeFormat(window.AtelierI18n.locale, { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(new Date());
             } catch (e) { return ""; }
         }
 
@@ -625,7 +625,10 @@ registerRenderer("reloj", {
             function renderResults() {
                 resultsDiv.innerHTML = "";
                 const q = opts.getQuery().trim().toLowerCase();
-                const matches = CITIES.filter((c) => !q || c.name.toLowerCase().includes(q) || c.country.toLowerCase().includes(q));
+                const I = window.AtelierI18n;
+                const fold = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                const qf = fold(q);
+                const matches = CITIES.filter((c) => !qf || [c.name, c.country, I.t(c.name), I.t(c.country)].some((t) => fold(t).includes(qf)));
                 if (matches.length === 0) {
                     resultsDiv.appendChild(el("p", { className: "rj-picker-empty", textContent: "Sin resultados." }));
                     return;

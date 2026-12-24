@@ -279,7 +279,7 @@ registerRenderer("lectordocs", {
                 const overlay = el("div", { className: "ld-overlay" });
                 const dialog = el("div", { className: "ld-dialog" });
                 dialog.appendChild(el("div", { className: "ld-dialog-title", textContent: "Renombrar" }));
-                const inp = el("input", { type: "text", className: "ld-dialog-input", value: file.name });
+                const inp = el("input", { type: "text", className: "ld-dialog-input", value: file.name, ariaLabel: "Nombre" });
                 dialog.appendChild(inp);
                 const actions = el("div", { className: "ld-dialog-actions" });
                 const saveBtn = el("button", { className: "primary", textContent: "Guardar" });
@@ -338,7 +338,7 @@ registerRenderer("lectordocs", {
             main.appendChild(el("div", { className: "ld-item-name", textContent: f.name }));
             main.appendChild(el("div", { className: "ld-item-sub", textContent: `${fmtBytes(f.sizeBytes)}${f.modifiedAt ? " · " + fmtDate(f.modifiedAt) : ""}` }));
 
-            const dots = el("button", { className: "ld-item-dots", innerHTML: window.AlejoIcons.glyph("dots", 18) });
+            const dots = el("button", { className: "ld-item-dots", innerHTML: window.AlejoIcons.glyph("dots", 18), ariaLabel: "Más opciones" });
             dots.onclick = (e) => { e.stopPropagation(); openFileMenu(format, f); };
 
             row.append(thumb, main, dots);
@@ -734,14 +734,14 @@ registerRenderer("lectordocs", {
 
             const controls = el("div", { className: "ld-reader-controls" });
             const orientGroup = el("div", { className: "ld-reader-toggle-group" });
-            [["vertical", "orientationVertical"], ["horizontal", "orientationHorizontal"]].forEach(([val, icon]) => {
-                const b = el("button", { className: `ld-reader-toggle${r.orientation === val ? " ld-reader-toggle--active" : ""}`, innerHTML: window.LectorIcons.glyph(icon, 18) });
+            [["vertical", "orientationVertical", "Desplazar hacia abajo"], ["horizontal", "orientationHorizontal", "Desplazar hacia el costado"]].forEach(([val, icon, name]) => {
+                const b = el("button", { className: `ld-reader-toggle${r.orientation === val ? " ld-reader-toggle--active" : ""}`, innerHTML: window.LectorIcons.glyph(icon, 18), ariaLabel: name, ariaPressed: r.orientation === val });
                 b.onclick = () => { r.orientation = val; rebuildPdfReaderView(); };
                 orientGroup.appendChild(b);
             });
             const modeGroup = el("div", { className: "ld-reader-toggle-group" });
-            [["paginated", "modePaginated"], ["continuous", "modeContinuous"]].forEach(([val, icon]) => {
-                const b = el("button", { className: `ld-reader-toggle${r.mode === val ? " ld-reader-toggle--active" : ""}`, innerHTML: window.LectorIcons.glyph(icon, 18) });
+            [["paginated", "modePaginated", "Una página a la vez"], ["continuous", "modeContinuous", "Todas las páginas seguidas"]].forEach(([val, icon, name]) => {
+                const b = el("button", { className: `ld-reader-toggle${r.mode === val ? " ld-reader-toggle--active" : ""}`, innerHTML: window.LectorIcons.glyph(icon, 18), ariaLabel: name, ariaPressed: r.mode === val });
                 b.onclick = () => { r.mode = val; rebuildPdfReaderView(); };
                 modeGroup.appendChild(b);
             });
@@ -751,7 +751,7 @@ registerRenderer("lectordocs", {
             // orientación/modo) porque es un simple on/off, no una
             // elección entre dos modos exclusivos.
             const gapGroup = el("div", { className: "ld-reader-toggle-group" });
-            const gapBtn = el("button", { className: `ld-reader-toggle${r.pageGap ? " ld-reader-toggle--active" : ""}`, innerHTML: window.LectorIcons.glyph(r.pageGap ? "spacingOn" : "spacingOff", 18) });
+            const gapBtn = el("button", { className: `ld-reader-toggle${r.pageGap ? " ld-reader-toggle--active" : ""}`, innerHTML: window.LectorIcons.glyph(r.pageGap ? "spacingOn" : "spacingOff", 18), ariaLabel: "Espacio entre páginas", ariaPressed: !!r.pageGap });
             gapBtn.onclick = () => { r.pageGap = !r.pageGap; rebuildPdfReaderView(); };
             gapGroup.appendChild(gapBtn);
 
@@ -960,11 +960,11 @@ registerRenderer("lectordocs", {
             bar.append(backBtn, title);
 
             const controls = el("div", { className: "ld-reader-controls" });
-            const smallerBtn = el("button", { className: "ld-reader-toggle", textContent: "A−" });
+            const smallerBtn = el("button", { className: "ld-reader-toggle", textContent: "A−", ariaLabel: "Texto más chico" });
             smallerBtn.onclick = () => { r.fontSize = Math.max(12, r.fontSize - 2); saveBookFontSize(); applyBookFontSize(); };
-            const biggerBtn = el("button", { className: "ld-reader-toggle", textContent: "A+" });
+            const biggerBtn = el("button", { className: "ld-reader-toggle", textContent: "A+", ariaLabel: "Texto más grande" });
             biggerBtn.onclick = () => { r.fontSize = Math.min(32, r.fontSize + 2); saveBookFontSize(); applyBookFontSize(); };
-            const tocBtn = el("button", { className: "ld-reader-toggle", innerHTML: window.LectorIcons.glyph("toc", 18) });
+            const tocBtn = el("button", { className: "ld-reader-toggle", innerHTML: window.LectorIcons.glyph("toc", 18), ariaLabel: "Índice", ariaExpanded: !!r.showToc });
             tocBtn.onclick = () => { r.showToc = !r.showToc; renderView(); };
             controls.append(smallerBtn, biggerBtn, tocBtn);
             bar.appendChild(controls);

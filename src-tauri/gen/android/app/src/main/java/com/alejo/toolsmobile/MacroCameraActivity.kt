@@ -104,6 +104,7 @@ class MacroCameraActivity : AppCompatActivity() {
 
         val closeBtn = Button(this).apply {
             text = "✕"
+            contentDescription = getString(R.string.macro_close)
             textSize = 18f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#66000000"))
@@ -125,7 +126,7 @@ class MacroCameraActivity : AppCompatActivity() {
         }
 
         focusLabel = TextView(this).apply {
-            text = "Iniciando cámara..."
+            text = getString(R.string.macro_starting)
             setTextColor(Color.WHITE)
             textSize = 13f
         }
@@ -143,7 +144,7 @@ class MacroCameraActivity : AppCompatActivity() {
         controlsPanel.addView(focusSeekBar)
 
         val autoBtn = Button(this).apply {
-            text = "Volver a enfoque automático"
+            text = getString(R.string.macro_back_to_auto)
             textSize = 12f
             setOnClickListener { resetToAutoFocus() }
         }
@@ -172,7 +173,7 @@ class MacroCameraActivity : AppCompatActivity() {
                 if (!fromUser || minFocusDistance <= 0f) return
                 val distance = (progress / 1000f) * minFocusDistance
                 applyManualFocus(distance)
-                focusLabel.text = if (progress > 850) "Enfoque: macro (muy cerca)" else "Enfoque manual"
+                focusLabel.text = if (progress > 850) getString(R.string.macro_focus_macro) else getString(R.string.macro_focus_manual)
             }
             override fun onStartTrackingTouch(sb: SeekBar) {}
             override fun onStopTrackingTouch(sb: SeekBar) {}
@@ -231,10 +232,10 @@ class MacroCameraActivity : AppCompatActivity() {
                 focusSeekBar.progress = 0
                 if (minFocusDistance > 0f) {
                     focusSeekBar.isEnabled = true
-                    focusLabel.text = "Enfoque: auto (deslizá para modo macro)"
+                    focusLabel.text = getString(R.string.macro_focus_auto_slide)
                 } else {
                     focusSeekBar.isEnabled = false
-                    focusLabel.text = "Este teléfono no permite enfoque manual -- foco automático"
+                    focusLabel.text = getString(R.string.macro_no_manual)
                 }
 
                 // Recién con una cámara ya bindeada se conoce la distancia
@@ -249,7 +250,7 @@ class MacroCameraActivity : AppCompatActivity() {
                 }
                 updateActiveLensChip()
             } catch (e: Exception) {
-                focusLabel.text = "No se pudo iniciar la cámara: ${e.message}"
+                focusLabel.text = getString(R.string.macro_start_failed, e.message)
             }
         }, ContextCompat.getMainExecutor(this))
     }
@@ -362,7 +363,7 @@ class MacroCameraActivity : AppCompatActivity() {
             .build()
         Camera2CameraControl.from(cam.cameraControl).setCaptureRequestOptions(options)
         focusSeekBar.progress = 0
-        focusLabel.text = if (minFocusDistance > 0f) "Enfoque: auto (deslizá para modo macro)" else "Enfoque automático"
+        focusLabel.text = if (minFocusDistance > 0f) getString(R.string.macro_focus_auto_slide) else getString(R.string.macro_focus_auto)
     }
 
     private fun takePhoto(key: String) {
@@ -381,7 +382,7 @@ class MacroCameraActivity : AppCompatActivity() {
         android.os.Handler(mainLooper).postDelayed({
             if (capturing) {
                 capturing = false
-                focusLabel.text = "No se pudo sacar la foto: tiempo agotado"
+                focusLabel.text = getString(R.string.macro_shot_timeout)
             }
         }, 10000)
         imageCapture.takePicture(output, ContextCompat.getMainExecutor(this), object : ImageCapture.OnImageSavedCallback {
@@ -391,7 +392,7 @@ class MacroCameraActivity : AppCompatActivity() {
             }
             override fun onError(exc: ImageCaptureException) {
                 capturing = false
-                focusLabel.text = "No se pudo sacar la foto: ${exc.message}"
+                focusLabel.text = getString(R.string.macro_shot_failed, exc.message)
             }
         })
     }

@@ -14,6 +14,21 @@
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+// El vocabulario y la gramática originales son en español. Con la app en otro
+// idioma se eligen las mismas piezas y se redactan en inglés (VOCAB_EN viene de
+// vocab-en.js, que get_tool_ui antepone a este archivo); lo que la persona
+// escribe con sus palabras se deja como está.
+const enIngles = () => !!window.AtelierI18n && window.AtelierI18n.lang !== "es";
+const enIdioma = (frase) => (enIngles() && typeof VOCAB_EN !== "undefined" ? VOCAB_EN[frase] ?? frase : frase);
+const conArticulo = (texto) => (/^[aeiou]/i.test(texto) ? "an " : "a ") + texto;
+// "a lighthouse" + "abandoned" -> "an abandoned lighthouse"
+function adjetivar(lugar, adjetivo) {
+    const m = lugar.match(/^(a|an|the) (.*)$/i);
+    if (!m) return `${adjetivo} ${lugar}`;
+    const resto = `${adjetivo} ${m[2]}`;
+    return m[1].toLowerCase() === "the" ? `${m[1]} ${resto}` : conArticulo(resto);
+}
+
 const MODIFICADORES = [
     "antigua", "abandonada", "olvidada", "decrépita", "misteriosa",
     "solitaria", "desolada", "oscura", "ruinosa", "silenciosa",
@@ -832,9 +847,10 @@ function parsearLugaresCustom(texto) {
     const resultado = [];
     for (const item of items) {
         const itemLower = item.toLowerCase();
-        const match = LUGARES_BASE.find(([l]) =>
-            itemLower.includes(l.toLowerCase()) || l.toLowerCase().includes(itemLower)
-        );
+        const match = LUGARES_BASE.find(([l]) => {
+            const base = enIdioma(l).toLowerCase();
+            return itemLower.includes(base) || base.includes(itemLower);
+        });
         if (match) {
             resultado.push(match);
             continue;
@@ -845,7 +861,9 @@ function parsearLugaresCustom(texto) {
         else genero = itemLower.replace(/s$/, "").endsWith("a") ? "f" : "m";
 
         let lugar = item;
-        if (!/^(un |una |el |la )/.test(itemLower)) {
+        if (enIngles()) {
+            if (!/^(a|an|the) /i.test(item)) lugar = conArticulo(item);
+        } else if (!/^(un |una |el |la )/.test(itemLower)) {
             lugar = (genero === "f" ? "una " : "un ") + item;
         }
         resultado.push([lugar, genero]);
@@ -895,21 +913,25 @@ function generarEscena(opts = {}) {
         const partes = [];
         if (Math.random() > 0.1 + (1 - densidad) * 0.3) {
             const modCrudo = pickCategoria(MODIFICADORES, esteticaId, "modificadores", fuerza, CUSTOM_VOCAB.modificadores, usados.modificadores);
-            const mod = concordar(modCrudo, genero);
-            const palabras = lugar.split(" ");
-            partes.push(`${palabras[0]} ${palabras.slice(1).join(" ")} ${mod}`);
+            if (enIngles()) {
+                partes.push(adjetivar(enIdioma(lugar), enIdioma(modCrudo)));
+            } else {
+                const mod = concordar(modCrudo, genero);
+                const palabras = lugar.split(" ");
+                partes.push(`${palabras[0]} ${palabras.slice(1).join(" ")} ${mod}`);
+            }
         } else {
-            partes.push(lugar);
+            partes.push(enIdioma(lugar));
         }
 
         if (Math.random() > Math.max(0.05, 0.5 - densidad * 0.4)) {
-            partes.push(pickEstado(genero, esteticaId, fuerza, genero === "f" ? usados.estadosF : usados.estadosM));
+            partes.push(enIdioma(pickEstado(genero, esteticaId, fuerza, genero === "f" ? usados.estadosF : usados.estadosM)));
         }
         if (Math.random() > Math.max(0.05, 0.35 - densidad * 0.3)) {
-            partes.push(pickCategoria(ATMOSFERAS, esteticaId, "atmosferas", fuerza, CUSTOM_VOCAB.atmosferas, usados.atmosferas));
+            partes.push(enIdioma(pickCategoria(ATMOSFERAS, esteticaId, "atmosferas", fuerza, CUSTOM_VOCAB.atmosferas, usados.atmosferas)));
         }
         if (Math.random() < densidad * 0.6) {
-            partes.push(pickCategoria(COMPLEMENTOS, esteticaId, "complementos", fuerza, CUSTOM_VOCAB.complementos, usados.complementos));
+            partes.push(enIdioma(pickCategoria(COMPLEMENTOS, esteticaId, "complementos", fuerza, CUSTOM_VOCAB.complementos, usados.complementos)));
         }
 
         let frase;
@@ -918,30 +940,30 @@ function generarEscena(opts = {}) {
         else frase = partes.slice(0, -1).join(", ") + " " + partes[partes.length - 1];
 
         const escena = { escena: capitalize(frase) };
-        escena.estetica = est.nombre;
+        escena.estetica = enIdioma(est.nombre);
         escena.esteticaIcono = est.icono;
 
         if (extras.paleta !== false) {
-            escena.paleta = capitalize(pickCategoria(PALETAS, esteticaId, "paletas", fuerza, CUSTOM_VOCAB.paletas, usados.paletas));
+            escena.paleta = capitalize(enIdioma(pickCategoria(PALETAS, esteticaId, "paletas", fuerza, CUSTOM_VOCAB.paletas, usados.paletas)));
             escena.paletaHex = pickHex(esteticaId);
         }
         if (extras.hora !== false) {
-            escena.hora = capitalize(pickSimple(HORA_DIA, CUSTOM_VOCAB.hora_dia, usados.hora));
+            escena.hora = capitalize(enIdioma(pickSimple(HORA_DIA, CUSTOM_VOCAB.hora_dia, usados.hora)));
         }
         if (extras.enfoque !== false) {
-            escena.enfoque = capitalize(pickSimple(ENFOQUE, CUSTOM_VOCAB.enfoque, usados.enfoque));
+            escena.enfoque = capitalize(enIdioma(pickSimple(ENFOQUE, CUSTOM_VOCAB.enfoque, usados.enfoque)));
         }
         if (extras.iluminacion) {
-            escena.iluminacion = capitalize(pickCategoria(ILUMINACION, esteticaId, "iluminacion", fuerza, CUSTOM_VOCAB.iluminacion, usados.iluminacion));
+            escena.iluminacion = capitalize(enIdioma(pickCategoria(ILUMINACION, esteticaId, "iluminacion", fuerza, CUSTOM_VOCAB.iluminacion, usados.iluminacion)));
         }
         if (extras.prop) {
-            escena.prop = capitalize(pickSimple(PROP_DESTACADO, CUSTOM_VOCAB.prop_destacado, usados.prop));
+            escena.prop = capitalize(enIdioma(pickSimple(PROP_DESTACADO, CUSTOM_VOCAB.prop_destacado, usados.prop)));
         }
         if (extras.clima) {
-            escena.clima = capitalize(pickSimple(ESTADO_CLIMA, CUSTOM_VOCAB.estado_clima, usados.clima));
+            escena.clima = capitalize(enIdioma(pickSimple(ESTADO_CLIMA, CUSTOM_VOCAB.estado_clima, usados.clima)));
         }
         if (extras.estiloVisual) {
-            escena.estiloVisualTag = pick(ESTILOS_VISUALES_LEGACY);
+            escena.estiloVisualTag = enIdioma(pick(ESTILOS_VISUALES_LEGACY));
         }
 
         escenas.push(escena);
@@ -1018,9 +1040,9 @@ registerRenderer("scene", {
         function sceneCopyText(sc) {
             return [
                 sc.escena,
-                `Estética: ${sc.estetica}`,
-                ...Object.entries(TAG_META).filter(([k]) => sc[k]).map(([k, m]) => `${m.label}: ${sc[k]}`),
-                sc.paletaHex ? `Colores: ${sc.paletaHex.join(", ")}` : null,
+                `${window.AtelierI18n.t("Estética")}: ${sc.estetica}`,
+                ...Object.entries(TAG_META).filter(([k]) => sc[k]).map(([k, m]) => `${window.AtelierI18n.t(m.label)}: ${sc[k]}`),
+                sc.paletaHex ? `${window.AtelierI18n.t("Colores")}: ${sc.paletaHex.join(", ")}` : null,
             ].filter(Boolean).join("\n");
         }
 
@@ -1088,7 +1110,7 @@ registerRenderer("scene", {
         function renderCard(sc, opts) {
             const card = el("div", { className: "sg-card" });
             const banner = el("div", { className: "sg-banner" });
-            banner.innerHTML = `${window.AlejoIcons.glyph(styleGlyph(sc), 15)} ${sc.estetica}`;
+            banner.innerHTML = `${window.AlejoIcons.glyph(styleGlyph(sc), 15)} ${escapeHtml(sc.estetica)}`;
             card.appendChild(banner);
             card.appendChild(el("div", { className: "sg-title", textContent: sc.escena }));
 
@@ -1096,7 +1118,7 @@ registerRenderer("scene", {
             Object.entries(TAG_META).forEach(([k, m]) => {
                 if (!sc[k]) return;
                 const tag = el("span", { className: "sg-tag" });
-                tag.innerHTML = `${window.AlejoIcons.glyph(m.icon, 13)} ${sc[k]}`;
+                tag.innerHTML = `${window.AlejoIcons.glyph(m.icon, 13)} ${escapeHtml(sc[k])}`;
                 tags.appendChild(tag);
             });
             if (tags.children.length) card.appendChild(tags);
@@ -1161,7 +1183,7 @@ registerRenderer("scene", {
             const densRow = el("div", { className: "sg-ctrl-block" });
             const densLabel = el("div", { className: "sg-ctrl-label", textContent: `DENSIDAD: ${S.densidad.toFixed(1)} (${S.densidad < 0.4 ? "Simple" : S.densidad > 0.7 ? "Detallado" : "Media"})` });
             densRow.appendChild(densLabel);
-            const densSlider = el("input", { type: "range", min: "0", max: "1", step: "0.1", value: String(S.densidad) });
+            const densSlider = el("input", { type: "range", min: "0", max: "1", step: "0.1", value: String(S.densidad), ariaLabel: "Densidad" });
             // NUEVO (bug real, arreglado): renderView() en "input" hace
             // root.innerHTML = "" en CADA tick de arrastre, destruyendo el
             // propio <input> que el navegador está tocando -- eso corta la
@@ -1189,7 +1211,7 @@ registerRenderer("scene", {
             // se saca directamente; el nombre solo alcanza de sobra acá.
             estSel.appendChild(el("option", { value: "aleatoria", textContent: "Aleatoria", selected: S.estetica === "aleatoria" }));
             Object.entries(ESTETICAS).forEach(([id, e]) => {
-                estSel.appendChild(el("option", { value: id, textContent: e.nombre, selected: id === S.estetica }));
+                estSel.appendChild(el("option", { value: id, textContent: enIdioma(e.nombre), selected: id === S.estetica }));
             });
             estSel.onchange = (e) => { S.estetica = e.target.value; };
             estRow.append(lbl("Estética", "sg-est-sel"), estSel);
@@ -1198,7 +1220,7 @@ registerRenderer("scene", {
             const fuerzaRow = el("div", { className: "sg-ctrl-block" });
             const fuerzaLabel = el("div", { className: "sg-ctrl-label", textContent: `FUERZA DE LA ESTÉTICA: ${S.fuerza}` });
             fuerzaRow.appendChild(fuerzaLabel);
-            const fuerzaSlider = el("input", { type: "range", min: "0", max: "100", step: "5", value: String(S.fuerza) });
+            const fuerzaSlider = el("input", { type: "range", min: "0", max: "100", step: "5", value: String(S.fuerza), ariaLabel: "Fuerza de la estética" });
             // Mismo motivo que el slider de densidad (ver arriba): "input"
             // solo toca el label, no renderView().
             fuerzaSlider.oninput = (e) => {

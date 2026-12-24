@@ -865,7 +865,7 @@ registerRenderer("creadortexturas", {
             const strengthRow = el("div", { className: "tx-slider-row" });
             const strengthLabel = el("label", { textContent: `Fuerza del relieve: ${S.strength.toFixed(1)}` });
             strengthRow.appendChild(strengthLabel);
-            const slider = el("input", { type: "range", min: "0.5", max: "6", step: "0.1", value: String(S.strength) });
+            const slider = el("input", { type: "range", min: "0.5", max: "6", step: "0.1", value: String(S.strength), ariaLabel: "Fuerza del relieve" });
             // NUEVO (auditoría -- hallazgo MEDIO #6): computeNormalMap() hace
             // una convolución O(w·h) sobre la imagen -- arrastrar el slider
             // dispara "input" decenas de veces por segundo, y en un Android
@@ -1040,7 +1040,7 @@ registerRenderer("creadortexturas", {
                 const overlay = el("div", { className: "tx-overlay" });
                 const dialog = el("div", { className: "tx-dialog" });
                 dialog.appendChild(el("div", { className: "tx-dialog-title", textContent: "Renombrar colección" }));
-                const inp = el("input", { type: "text", className: "tx-dialog-input", value: c.name });
+                const inp = el("input", { type: "text", className: "tx-dialog-input", value: c.name, ariaLabel: "Nombre" });
                 dialog.appendChild(inp);
                 const actions = el("div", { className: "tx-dialog-actions" });
                 const saveBtn = el("button", { className: "primary", textContent: "Guardar" });
@@ -1080,7 +1080,7 @@ registerRenderer("creadortexturas", {
                     const cell = el("div", { className: "tx-img-cell" });
                     cell.appendChild(el("img", { className: "tx-img-thumb", src: assetUrl(img.path) }));
                     cell.appendChild(el("div", { className: "tx-img-name", textContent: img.name }));
-                    const rmBtn = el("button", { className: "tx-img-remove", innerHTML: window.AlejoIcons.glyph("trash", 14) });
+                    const rmBtn = el("button", { className: "tx-img-remove", innerHTML: window.AlejoIcons.glyph("trash", 14), ariaLabel: "Quitar imagen" });
                     rmBtn.onclick = () => removeActiveImage(img.name);
                     cell.appendChild(rmBtn);
                     grid.appendChild(cell);

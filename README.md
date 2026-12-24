@@ -39,7 +39,7 @@ Good to know:
 - **No accounts, ads or analytics.** Data stays in the app's own storage.
 - **Plain HTTP is only allowed to the phone itself**, for the local Syncthing API. See `network_security_config.xml`.
 - **Updates** are read from the public releases repository, and the APK's SHA-256 is checked before Android is asked to install it. The releases repository keeps the name `atelier-mobile-releases` so that installed copies keep finding updates.
-- The interface is in Spanish.
+- The interface is in Spanish (with voseo) and English. It follows the phone's language and can be changed in Settings. Adding a language is described in [`docs/TRADUCCIONES.md`](docs/TRADUCCIONES.md).
 
 ## Build it
 

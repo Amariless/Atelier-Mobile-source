@@ -270,7 +270,7 @@ registerRenderer("ideasrapidas", {
 
             const colorRow = el("div", { className: "nt-color-row" });
             CATEGORY_COLORS.forEach(color => {
-                const dot = el("button", { className: `nt-color-dot${S.newCatColor === color ? " nt-color-dot--active" : ""}` });
+                const dot = el("button", { className: `nt-color-dot${S.newCatColor === color ? " nt-color-dot--active" : ""}`, ariaLabel: `Color ${color}`, ariaPressed: S.newCatColor === color });
                 dot.style.background = color;
                 dot.onclick = () => { S.newCatColor = color; renderView(); };
                 colorRow.appendChild(dot);
@@ -353,11 +353,11 @@ registerRenderer("ideasrapidas", {
                 drawBtn.onclick = () => {
                     enterDraw({ targetIndex: index, insertNew: true, dataUrl: null });
                 };
-                const cancelBtn = el("button", { className: "nt-inserter-cancel", innerHTML: window.AlejoIcons.glyph("close", 14) });
+                const cancelBtn = el("button", { className: "nt-inserter-cancel", innerHTML: window.AlejoIcons.glyph("close", 14), ariaLabel: "Cancelar" });
                 cancelBtn.onclick = () => { S.insertAt = null; renderView(); };
                 wrap.append(textBtn, drawBtn, cancelBtn);
             } else {
-                const plusBtn = el("button", { className: "nt-inserter-plus", textContent: "+" });
+                const plusBtn = el("button", { className: "nt-inserter-plus", textContent: "+", ariaLabel: "Agregar un bloque acá" });
                 plusBtn.onclick = () => { S.insertAt = index; renderView(); };
                 wrap.appendChild(plusBtn);
             }
@@ -391,7 +391,7 @@ registerRenderer("ideasrapidas", {
                     editBtn.onclick = () => {
                         enterDraw({ targetIndex: i, insertNew: false, dataUrl: block.dataUrl });
                     };
-                    const rmBtn = el("button", { className: "nt-block-remove", innerHTML: window.AlejoIcons.glyph("trash", 16) });
+                    const rmBtn = el("button", { className: "nt-block-remove", innerHTML: window.AlejoIcons.glyph("trash", 16), ariaLabel: "Quitar este dibujo" });
                     rmBtn.onclick = () => { S.editingBlocks.splice(i, 1); renderView(); };
                     actions.append(editBtn, rmBtn);
                     drawWrap.appendChild(actions);
@@ -486,7 +486,7 @@ registerRenderer("ideasrapidas", {
 
             const colorRow = el("div", { className: "nt-color-row" });
             DRAW_COLORS.forEach(color => {
-                const dot = el("button", { className: "nt-color-dot" });
+                const dot = el("button", { className: "nt-color-dot", ariaLabel: `Color ${color}`, ariaPressed: drawState.color === color });
                 dot.style.background = color;
                 if (color === "#ffffff") dot.style.border = "1px solid var(--border)";
                 dot.onclick = () => { drawState.color = color; renderPicked(); };

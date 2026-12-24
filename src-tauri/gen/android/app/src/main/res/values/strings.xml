@@ -7,4 +7,17 @@
          AndroidManifest.xml. Distinto del nombre genérico de la app para
          que el usuario entienda qué va a pasar al elegirlo ahí. -->
     <string name="share_activity_title">"Descargar con Atelier"</string>
+
+    <!-- Cámara macro nativa (MacroCameraActivity). El inglés está en values-en. -->
+    <string name="macro_close">Cerrar cámara</string>
+    <string name="macro_starting">Iniciando cámara...</string>
+    <string name="macro_back_to_auto">Volver a enfoque automático</string>
+    <string name="macro_focus_macro">Enfoque: macro (muy cerca)</string>
+    <string name="macro_focus_manual">Enfoque manual</string>
+    <string name="macro_focus_auto_slide">Enfoque: auto (deslizá para modo macro)</string>
+    <string name="macro_focus_auto">Enfoque automático</string>
+    <string name="macro_no_manual">Este teléfono no permite enfoque manual -- foco automático</string>
+    <string name="macro_start_failed">No se pudo iniciar la cámara: %1$s</string>
+    <string name="macro_shot_timeout">No se pudo sacar la foto: tiempo agotado</string>
+    <string name="macro_shot_failed">No se pudo sacar la foto: %1$s</string>
 </resources>

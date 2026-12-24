@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">"Atelier"</string>
+    <string name="main_activity_title">"Atelier"</string>
+    <string name="share_activity_title">"Download with Atelier"</string>
+
+    <string name="macro_close">Close camera</string>
+    <string name="macro_starting">Starting camera...</string>
+    <string name="macro_back_to_auto">Back to autofocus</string>
+    <string name="macro_focus_macro">Focus: macro (very close)</string>
+    <string name="macro_focus_manual">Manual focus</string>
+    <string name="macro_focus_auto_slide">Focus: auto (slide for macro mode)</string>
+    <string name="macro_focus_auto">Autofocus</string>
+    <string name="macro_no_manual">This phone doesn\'t support manual focus -- using autofocus</string>
+    <string name="macro_start_failed">Couldn\'t start the camera: %1$s</string>
+    <string name="macro_shot_timeout">Couldn\'t take the photo: timed out</string>
+    <string name="macro_shot_failed">Couldn\'t take the photo: %1$s</string>
+</resources>

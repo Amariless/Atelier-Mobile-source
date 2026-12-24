@@ -36,6 +36,12 @@ jobs:
       - name: Pruebas de "atrás"
         run: node tests/back.test.mjs
 
+      - name: Pruebas de seguridad (innerHTML)
+        run: node tests/innerhtml.test.mjs
+
+      - name: Comprobar traducciones
+        run: python3 scripts/i18n-extract.py
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

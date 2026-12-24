@@ -53,7 +53,7 @@ registerRenderer("gastos", {
         function monthLabel(m) {
             const [y, mo] = m.split("-").map(Number);
             const names = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-            return `${names[mo - 1]} ${y}`;
+            return `${window.AtelierI18n.t(names[mo - 1])} ${y}`;
         }
 
         function shiftMonth(m, delta) {
@@ -149,8 +149,8 @@ registerRenderer("gastos", {
                 const row = el("div", { className: "gs-cat-row" });
                 const color = colors[cat] || "#6c757d";
                 row.innerHTML = `
-                    <div class="gs-cat-label"><span class="gs-cat-dot" style="background:${color}"></span>${cat}</div>
-                    <div class="gs-cat-bar-wrap"><div class="gs-cat-bar" style="width:${(amt / max * 100).toFixed(1)}%;background:${color}"></div></div>
+                    <div class="gs-cat-label"><span class="gs-cat-dot" style="background:${escapeHtml(color)}"></span>${escapeHtml(cat)}</div>
+                    <div class="gs-cat-bar-wrap"><div class="gs-cat-bar" style="width:${(amt / max * 100).toFixed(1)}%;background:${escapeHtml(color)}"></div></div>
                     <div class="gs-cat-amount"></div>`;
                 row.querySelector(".gs-cat-amount").textContent = fmtMoney(amt);
                 breakdown.appendChild(row);
@@ -187,7 +187,7 @@ registerRenderer("gastos", {
             currencyRow.appendChild(currencyBtn);
             wrap.appendChild(currencyRow);
             if (S.showCurrencyEdit) {
-                const inp = el("input", { type: "text", value: S.data.currencySymbol, className: "gs-currency-inp" });
+                const inp = el("input", { type: "text", value: S.data.currencySymbol, className: "gs-currency-inp", ariaLabel: "Moneda" });
                 inp.onchange = (e) => setCurrency(e.target.value.trim());
                 wrap.appendChild(inp);
             }
@@ -222,7 +222,7 @@ registerRenderer("gastos", {
                 const bg = labels.map(l => colors[l] || "#6c757d");
                 new window.Chart(canvas, {
                     type: "doughnut",
-                    data: { labels, datasets: [{ data, backgroundColor: bg, borderWidth: 0 }] },
+                    data: { labels: labels.map(l => window.AtelierI18n.t(l)), datasets: [{ data, backgroundColor: bg, borderWidth: 0 }] },
                     options: {
                         plugins: { legend: { position: "bottom", labels: { boxWidth: 10, padding: 10, font: { size: 11 } } } },
                         cutout: "60%",
@@ -279,9 +279,9 @@ registerRenderer("gastos", {
                 const day = item.date.slice(8, 10);
                 const sign = item.kind === "income" ? "+" : "-";
                 row.innerHTML = `
-                    <div class="gs-item-day">${day}</div>
+                    <div class="gs-item-day">${escapeHtml(day)}</div>
                     <div class="gs-item-main">
-                        <div class="gs-item-cat"><span class="gs-cat-dot" style="background:${color}"></span>${item.category}</div>
+                        <div class="gs-item-cat"><span class="gs-cat-dot" style="background:${escapeHtml(color)}"></span>${escapeHtml(item.category)}</div>
                         <div class="gs-item-note"></div>
                     </div>
                     <div class="gs-item-amount${item.kind === "income" ? " gs-item-amount--income" : ""}"></div>

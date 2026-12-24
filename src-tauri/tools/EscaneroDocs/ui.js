@@ -141,6 +141,38 @@ registerRenderer("escanerodocs", {
             renderView();
         }
 
+        // Si Android cierra la app mientras se escanea o antes de exportar, las
+        // páginas (archivos que ML Kit dejó en la caché) siguen en disco pero la
+        // lista en memoria se pierde. Se guarda qué páginas había y, al volver a
+        // abrir la herramienta, se recuperan.
+        const PENDING_KEY = "atelier-scan-pending";
+        function persistPending() {
+            try {
+                if (!S.saved && S.pages.length) {
+                    localStorage.setItem(PENDING_KEY, JSON.stringify({ paths: S.pages.map(p => p.path), filter: S.filter, intensity: S.intensity }));
+                } else localStorage.removeItem(PENDING_KEY);
+            } catch (e) { /* sin almacenamiento: se pierde solo la recuperación */ }
+        }
+        async function restorePending() {
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem(PENDING_KEY) || "null"); } catch (e) {}
+            const paths = saved && Array.isArray(saved.paths) ? [...saved.paths] : [];
+            if (saved) {
+                if (FILTERS.some(([key]) => key === saved.filter)) S.filter = saved.filter;
+                if (typeof saved.intensity === "number") S.intensity = saved.intensity;
+            }
+            // Si Android cerró la app con el escáner abierto, el resultado quedó
+            // esperando del lado nativo: se recoge una vez.
+            try {
+                const res = await invoke("scan_poll");
+                if (res && res.ready && res.key === "scanner") paths.push(...(res.pages || []).filter(p => !paths.includes(p)));
+            } catch (e) { /* sin puente nativo */ }
+            if (!paths.length) return;
+            await addPages(paths);
+            if (S.pages.length) ctx.toast(`Recuperé ${S.pages.length} página(s) del escaneo anterior.`);
+            else persistPending();
+        }
+
         // ── Escaneo ────────────────────────────────────────────
         async function doScan() {
             if (S.busy) return;
@@ -245,11 +277,11 @@ registerRenderer("escanerodocs", {
             const head = el("div", { className: "esc-page-head" });
             head.appendChild(el("span", { className: "esc-page-num", textContent: `Página ${idx + 1}` }));
             head.appendChild(el("span", { className: "esc-page-spacer" }));
-            const up = el("button", { className: "ui-btn ui-btn--sm", textContent: "↑" });
+            const up = el("button", { className: "ui-btn ui-btn--sm", textContent: "↑", ariaLabel: "Mover arriba" });
             up.onclick = () => movePage(idx, -1);
-            const down = el("button", { className: "ui-btn ui-btn--sm", textContent: "↓" });
+            const down = el("button", { className: "ui-btn ui-btn--sm", textContent: "↓", ariaLabel: "Mover abajo" });
             down.onclick = () => movePage(idx, 1);
-            const del = el("button", { className: "ui-btn ui-btn--sm ui-btn--danger-tonal", innerHTML: window.AlejoIcons.glyph("trash", 14) });
+            const del = el("button", { className: "ui-btn ui-btn--sm ui-btn--danger-tonal", innerHTML: window.AlejoIcons.glyph("trash", 14), ariaLabel: "Quitar página" });
             del.onclick = () => removePage(idx);
             head.append(up, down, del);
             card.appendChild(head);
@@ -265,11 +297,13 @@ registerRenderer("escanerodocs", {
             const ok = await ctx.confirmDialog({ title: "Descartar escaneo", message: `Hay ${S.pages.length} página(s) sin exportar a PDF.`, confirmLabel: "Descartar", cancelLabel: "Seguir", danger: true });
             if (!ok) { renderView(); return; }
             S.pages = [];
+            persistPending();
             history.back();
         }
 
         function renderView() {
             root.innerHTML = "";
+            persistPending();
             ctx.syncBack(root, "escaner:paginas", !S.saved && S.pages.length > 0, leaveWithPages);
             const scanBtn = el("button", { className: "ui-btn ui-btn--primary ui-btn--block", textContent: S.busy ? "Escaneando..." : "Escanear documento" });
             scanBtn.disabled = S.busy;
@@ -296,7 +330,7 @@ registerRenderer("escanerodocs", {
             filters.appendChild(chips);
             if (S.filter !== "original") {
                 const label = el("div", { className: "esc-filter-label", textContent: `Intensidad (${Math.round(S.intensity * 100)}%)` });
-                const slider = el("input", { type: "range", min: "0", max: "1", step: "0.05", value: String(S.intensity) });
+                const slider = el("input", { type: "range", min: "0", max: "1", step: "0.05", value: String(S.intensity), ariaLabel: "Intensidad" });
                 slider.oninput = (e) => { label.textContent = `Intensidad (${Math.round(e.target.value * 100)}%)`; };
                 // Re-renderizar recrea el slider: solo al soltar.
                 slider.onchange = (e) => setFilter(S.filter, parseFloat(e.target.value));
@@ -321,6 +355,7 @@ registerRenderer("escanerodocs", {
                 .flatMap(i => i.files || [])
                 .filter(f => /\.(png|jpe?g|webp)$/i.test(f));
             if (files.length) await addPages(files);
+            else await restorePending();
             renderView();
         })();
     },

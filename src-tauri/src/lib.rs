@@ -151,7 +151,13 @@ fn get_tool_style(tool_id: String) -> String {
 
 #[tauri::command]
 fn get_tool_ui(tool_id: String) -> String {
-    read_embedded(&format!("{tool_id}/ui.js")).unwrap_or_default()
+    let ui = read_embedded(&format!("{tool_id}/ui.js")).unwrap_or_default();
+    // vocab-en.js (opcional, hoy solo el generador de escenas): el vocabulario
+    // en inglés va delante de ui.js, en el mismo ámbito, para que lo vea.
+    match read_embedded(&format!("{tool_id}/vocab-en.js")) {
+        Some(vocab) => format!("{vocab}\n{ui}"),
+        None => ui,
+    }
 }
 
 /// themes.css opcional (tools/Settings/themes.css) -- si todavía no existe

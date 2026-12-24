@@ -164,10 +164,10 @@ registerRenderer("syncmanager", {
             card.innerHTML = ok
                 ? `<div class="sm-status-dot ok"></div>
                    <div><div class="sm-status-title">Conectado</div>
-                   <div class="sm-status-sub">Syncthing ${st.version || ""}</div></div>`
+                   <div class="sm-status-sub">Syncthing ${escapeHtml(st.version || "")}</div></div>`
                 : `<div class="sm-status-dot bad"></div>
                    <div><div class="sm-status-title">Sin conexión</div>
-                   <div class="sm-status-sub">${(st && st.error) || "Revisá que Syncthing esté abierto"}</div></div>`;
+                   <div class="sm-status-sub">${escapeHtml((st && st.error) || "Revisá que Syncthing esté abierto")}</div></div>`;
             return card;
         }
 
@@ -186,7 +186,7 @@ registerRenderer("syncmanager", {
                     row.innerHTML = `
                         <div class="sm-pending-name">${window.AlejoIcons ? window.AlejoIcons.glyph("folder", 16) : ""} ${escapeHtml(label)}</div>
                         <div class="sm-pending-sub">ofrecida por ${escapeHtml(deviceId.slice(0, 7))}…</div>
-                        <div class="input-row"><input type="text" class="sm-accept-path" value="${escapeHtml(suggestedPath)}"></div>
+                        <div class="input-row"><input type="text" class="sm-accept-path" aria-label="Carpeta en este teléfono" value="${escapeHtml(suggestedPath)}"></div>
                         <div class="sm-row-actions">
                           <button class="sm-accept-btn primary">Aceptar</button>
                           <button class="sm-dismiss-btn">Ignorar</button>

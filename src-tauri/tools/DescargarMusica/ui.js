@@ -324,7 +324,7 @@ registerRenderer("descargarmusica", {
             const main = el("div", { className: "dl-item-main" });
             main.appendChild(el("div", { className: "dl-item-name", textContent: f.name }));
             main.appendChild(el("div", { className: "dl-item-sub", textContent: `${fmtBytes(f.sizeBytes)}${f.modifiedAt ? " · " + fmtDate(f.modifiedAt) : ""}` }));
-            const dots = el("button", { className: "dl-item-dots", innerHTML: window.AlejoIcons.glyph("dots", 18) });
+            const dots = el("button", { className: "dl-item-dots", innerHTML: window.AlejoIcons.glyph("dots", 18), ariaLabel: "Más opciones" });
             dots.onclick = (e) => { e.stopPropagation(); openFileMenu(f); };
 
             row.append(thumb, main, dots);
@@ -371,7 +371,7 @@ registerRenderer("descargarmusica", {
                 const overlay = el("div", { className: "dl-overlay" });
                 const dialog = el("div", { className: "dl-dialog" });
                 dialog.appendChild(el("div", { className: "dl-dialog-title", textContent: "Renombrar" }));
-                const inp = el("input", { type: "text", className: "dl-dialog-input", value: file.name.replace(/\.mp3$/i, "") });
+                const inp = el("input", { type: "text", className: "dl-dialog-input", value: file.name.replace(/\.mp3$/i, ""), ariaLabel: "Nombre" });
                 dialog.appendChild(inp);
                 const actions = el("div", { className: "dl-dialog-actions" });
                 const saveBtn = el("button", { className: "primary", textContent: "Guardar" });

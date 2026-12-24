@@ -78,7 +78,7 @@ registerRenderer("leerdespues", {
             const open = el("button", { className: "ui-btn ui-btn--sm", textContent: "Abrir" });
             open.onclick = (e) => { e.stopPropagation(); openLink(l); };
             actions.appendChild(open);
-            const del = el("button", { className: "ui-btn ui-btn--sm ui-btn--danger-tonal", innerHTML: window.AlejoIcons.glyph("trash", 15) });
+            const del = el("button", { className: "ui-btn ui-btn--sm ui-btn--danger-tonal", innerHTML: window.AlejoIcons.glyph("trash", 15), ariaLabel: "Quitar de la cola" });
             del.onclick = async (e) => {
                 e.stopPropagation();
                 const ok = await ctx.confirmDialog({ message: `¿Quitar "${l.title}" de la cola?`, confirmLabel: "Quitar", danger: true });

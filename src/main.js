@@ -460,7 +460,7 @@ async function loadToolUi(tool) {
             "ctx", "registerRenderer", "getRenderer", "invoke", "el", "lbl",
             "runTool", "appendLine", "appendSeparator", "resetBtn",
             "classifyLine", "defaultOut", "defaultDone",
-            "toolOutput", "toolInputArea",
+            "toolOutput", "toolInputArea", "escapeHtml",
             // NUEVO (F2): shadow de `alert` -- TODOS los alert() nativos
             // de los ui.js existentes (25+ call-sites, todos "mostrar
             // error y return") pasan a ser toasts del sistema sin tocar
@@ -476,7 +476,7 @@ async function loadToolUi(tool) {
         fn(window._toolCtx, registerRenderer, getRenderer, invoke, el, lbl,
            runTool, appendLine, appendSeparator, resetBtn,
            classifyLine, defaultOut, defaultDone,
-           toolOutput, toolInputArea,
+           toolOutput, toolInputArea, escapeHtml,
            alertShim);
         _loadedUiScripts.add(tool.id);
     } catch (e) { console.error(`Error ejecutando ui.js de ${tool.id}:`, e); }
@@ -957,7 +957,10 @@ function renderCategoryList(pillarKey) {
 
 function renderSearchResults(query) {
     const q = normalize(query);
-    const list = visibleTools().filter(t => normalize(t.name).includes(q) || normalize(t.description).includes(q));
+    // Se busca en el nombre como está escrito y en el del idioma de la app, para
+    // que quien escribe "clock" encuentre "Reloj" y viceversa.
+    const tr = window.AtelierI18n.t;
+    const list = visibleTools().filter(t => [t.name, t.description, tr(t.name), tr(t.description)].some(x => normalize(x).includes(q)));
     renderRowList(hubSearchResults, list, "Sin resultados.");
 }
 
@@ -1283,7 +1286,21 @@ function pickShareHandler(items) {
 }
 
 // ── Helpers ────────────────────────────────────────────
-function el(tag, props = {}) { const e = document.createElement(tag); Object.assign(e, props); return e; }
+// Para el texto que se arma dentro de una plantilla de innerHTML: nombres de
+// canciones, dispositivos, carpetas, categorías... nunca se interpolan crudos.
+function escapeHtml(s) {
+    return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+// Los atributos ARIA se escriben con setAttribute (no con la propiedad
+// reflejada) para no depender de la versión del WebView.
+const ARIA_PROPS = { ariaLabel: "aria-label", ariaPressed: "aria-pressed", ariaExpanded: "aria-expanded", role: "role" };
+function el(tag, props = {}) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+        if (ARIA_PROPS[k]) e.setAttribute(ARIA_PROPS[k], String(v)); else e[k] = v;
+    }
+    return e;
+}
 // lbl(text, id): id opcional del input al que corresponde esta etiqueta --
 // cuando se pasa, genera un <label for="id"> con asociación programática
 // real (screen readers, tocar la etiqueta enfoca el input) en vez de un

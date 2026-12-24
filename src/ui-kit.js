@@ -36,6 +36,8 @@ function toastStack() {
         stack = document.createElement("div");
         stack.id = "ui-toasts";
         stack.className = "ui-toasts";
+        stack.setAttribute("role", "status"); // los avisos se leen solos con TalkBack
+        stack.setAttribute("aria-live", "polite");
         document.body.appendChild(stack);
     }
     return stack;
@@ -72,6 +74,7 @@ export function showSheet({ title = "", body = null, actions = [], items = [], o
     const sheet = document.createElement("div");
     sheet.className = "ui-sheet";
     sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
     sheet.setAttribute("aria-label", title || "Menú");
 
     const grab = document.createElement("div");
@@ -190,6 +193,7 @@ export function confirmDialog({ title = "", message = "", confirmLabel = "Acepta
         const dialog = document.createElement("div");
         dialog.className = "ui-dialog";
         dialog.setAttribute("role", "alertdialog");
+        dialog.setAttribute("aria-modal", "true");
         dialog.setAttribute("aria-label", title || message);
 
         if (title) {

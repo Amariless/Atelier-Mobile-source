@@ -44,6 +44,11 @@ registerRenderer("settings", {
                 <div class="st-folder-list"></div>
             </div>
             <div class="st-card">
+                <div class="st-card-title">Idioma</div>
+                <select id="st-language" aria-label="Idioma"></select>
+                <p class="st-update-msg">La app se recarga para aplicar el idioma.</p>
+            </div>
+            <div class="st-card">
                 <div class="st-card-title">Versión</div>
                 <div class="st-version" id="st-current-version">…</div>
                 <button id="st-update-btn" class="primary">Buscar actualizaciones</button>
@@ -51,6 +56,21 @@ registerRenderer("settings", {
                 <p class="st-update-msg" id="st-update-msg"></p>
             </div>
         `;
+
+        // Idioma: "Automático" sigue al sistema (y si no lo tenemos, inglés).
+        // Los nombres de los idiomas van sin traducir (translate="no") para
+        // que cualquiera encuentre el suyo aunque la app esté en otro.
+        const I18n = window.AtelierI18n;
+        const langSel = wrap.querySelector("#st-language");
+        langSel.appendChild(el("option", { value: "auto", textContent: `${I18n.t("Automático")} (${I18n.autoName})`, selected: I18n.choice === "auto" }));
+        Object.entries(I18n.languages).forEach(([code, name]) => {
+            langSel.appendChild(el("option", { value: code, textContent: name, selected: I18n.choice === code }));
+        });
+        langSel.querySelectorAll("option").forEach((o, i) => { if (i > 0) o.setAttribute("translate", "no"); });
+        langSel.onchange = () => {
+            I18n.set(langSel.value);
+            location.reload();
+        };
 
         const folderList = wrap.querySelector(".st-folder-list");
         const pathElByKey = {};
