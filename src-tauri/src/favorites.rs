@@ -31,9 +31,7 @@ fn read_all(app: &AppHandle) -> Result<Vec<String>, String> {
 fn write_all(app: &AppHandle, ids: &[String]) -> Result<(), String> {
     let path = favorites_path(app)?;
     let s = serde_json::to_string_pretty(ids).map_err(|e| e.to_string())?;
-    let tmp_path = PathBuf::from(format!("{}.tmp", path.to_string_lossy()));
-    std::fs::write(&tmp_path, s).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp_path, &path).map_err(|e| e.to_string())
+    crate::storage::write_atomic(&path, s.as_bytes())
 }
 
 #[tauri::command]

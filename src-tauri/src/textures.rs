@@ -51,7 +51,7 @@ pub fn textures_set_config(app: AppHandle, folder: String) -> Result<(), String>
     let path = config_path(&app)?;
     let cfg = TexturesConfig { folder: folder.trim().to_string() };
     let s = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())?;
+    crate::storage::write_atomic(&path, s.as_bytes())?;
     // La carpeta de texturas nueva entra (y la vieja sigue) en el scope
     // del asset protocol -- las colecciones se muestran por asset://.
     crate::refresh_asset_scope(&app);
@@ -132,6 +132,6 @@ pub async fn save_texture_png(app: AppHandle, filename: String, data_base64: Str
         return Err("Nombre de archivo inválido.".to_string());
     }
     let path = dir.join(&safe_name);
-    tokio::fs::write(&path, &bytes).await.map_err(|e| format!("No se pudo guardar {safe_name}: {e}"))?;
+    crate::storage::write_atomic(&path, &bytes).map_err(|e| format!("No se pudo guardar {safe_name}: {e}"))?;
     Ok(path.to_string_lossy().to_string())
 }

@@ -839,7 +839,14 @@
   "Carpeta en este teléfono": "Folder on this phone",
   "Moneda": "Currency",
   "agregada": "added",
-  "Recuperé {s1} página(s) del escaneo anterior.": "Recovered {s1} page(s) from the previous scan."
+  "Recuperé {s1} página(s) del escaneo anterior.": "Recovered {s1} page(s) from the previous scan.",
+  "No se pudo enviar a la PC: {s1}": "Couldn't send to the PC: {s1}",
+  "No se pudo guardar el enlace: {s1}": "Couldn't save the link: {s1}",
+  "No se pudo escribir el archivo (¿falta espacio?): {s1}": "Couldn't write the file (out of space?): {s1}",
+  "La descarga quedó incompleta ({s1} de {s2} bytes).": "The download is incomplete ({s1} of {s2} bytes).",
+  "Recuperé la idea que estabas escribiendo.": "I recovered the idea you were writing.",
+  "No se pudieron leer tus ideas:": "Couldn't read your ideas:",
+  "No se pudieron leer tus gastos:": "Couldn't read your expenses:"
  },
  "ignore": [
   "Enter",

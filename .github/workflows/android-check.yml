@@ -39,6 +39,9 @@ jobs:
       - name: Pruebas de seguridad (innerHTML)
         run: node tests/innerhtml.test.mjs
 
+      - name: Pruebas de avisos al compartir
+        run: node tests/share-errores.test.mjs
+
       - name: Comprobar traducciones
         run: python3 scripts/i18n-extract.py
 

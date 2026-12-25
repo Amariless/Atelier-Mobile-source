@@ -254,7 +254,11 @@ pub async fn scanner_export_pdf(app: AppHandle, name: String, pages: Vec<ScanPag
         i += 1;
     }
     let path = dir.join(&file_name);
-    tokio::fs::write(&path, &pdf).await.map_err(|e| format!("No se pudo escribir el PDF: {e}"))?;
+    let dest = path.clone();
+    tokio::task::spawn_blocking(move || crate::storage::write_atomic(&dest, &pdf))
+        .await
+        .map_err(|e| format!("Error interno: {e}"))?
+        .map_err(|e| format!("No se pudo escribir el PDF: {e}"))?;
     Ok(path.to_string_lossy().to_string())
 }
 

@@ -69,7 +69,10 @@ registerRenderer("gastos", {
         async function loadData() {
             S.loading = true;
             renderView();
-            try { S.data = await invoke("expenses_list"); } catch (e) { /* mantiene lo que había */ }
+            try { S.data = await invoke("expenses_list"); } catch (e) {
+                // Mantiene lo que había, pero avisa: si no, la lista vacía parece "no tengo gastos".
+                ctx.toast("No se pudieron leer tus gastos: " + (e?.message || e), { type: "error", duration: 9000 });
+            }
             S.loading = false;
             renderView();
         }

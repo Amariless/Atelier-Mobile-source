@@ -181,13 +181,93 @@ pub(crate) fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) 
 /// nunca deja el archivo truncado (rename es atómico en el mismo
 /// filesystem). Todo el proyecto escribe sus JSON por acá.
 pub(crate) fn write_json<T: serde::Serialize>(path: &std::path::Path, value: &T) -> Result<(), String> {
+    let s = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    write_atomic(path, s.as_bytes())
+}
+
+/// ¿Es un temporal de `write_atomic`/`copy_atomic` que quedó huérfano (la
+/// app murió justo entre crear y renombrar)? Los listados lo ignoran.
+pub(crate) fn is_atomic_tmp(name: &str) -> bool {
+    name.starts_with('.') && name.ends_with(".tmp")
+}
+
+/// Borra los archivos (no carpetas) de `dir` que no se tocaron hace más de
+/// `max_age`. Los caches (páginas escaneadas, archivos compartidos, fotos de
+/// la cámara, previews) nunca se vaciaban: con el uso se comían el disco.
+/// Devuelve cuántos borró. Mejor esfuerzo: lo que falle se ignora.
+pub(crate) fn prune_older_than(dir: &std::path::Path, max_age: std::time::Duration) -> usize {
+    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    let now = std::time::SystemTime::now();
+    let mut n = 0;
+    for e in rd.flatten() {
+        let Ok(meta) = e.metadata() else { continue };
+        if !meta.is_file() { continue; }
+        let Ok(modified) = meta.modified() else { continue };
+        if now.duration_since(modified).map(|a| a > max_age).unwrap_or(false)
+            && std::fs::remove_file(e.path()).is_ok()
+        {
+            n += 1;
+        }
+    }
+    n
+}
+
+static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Nombre del temporal vecino de `path`: oculto, único por llamada (dos
+/// escrituras a la vez del mismo destino no se pisan el temporal) y en la
+/// MISMA carpeta (si no, el rename dejaría de ser atómico).
+fn tmp_sibling(path: &std::path::Path) -> std::path::PathBuf {
+    let n = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "archivo".into());
+    // Recortado: con un nombre ya cerca del límite (255 bytes) el temporal no
+    // se podría crear y el archivo no se guardaría nunca.
+    let name: String = name.chars().take(40).collect();
+    path.with_file_name(format!(".{name}.{}-{n}.tmp", std::process::id()))
+}
+
+/// Escritura ATÓMICA de bytes: temporal vecino + fsync + rename. Un
+/// cierre de la app, un corte de energía o un disco lleno a mitad NUNCA
+/// dejan el destino truncado ni a medias: o queda el contenido viejo
+/// completo o el nuevo completo. Si algo falla, el temporal se borra.
+/// (`std::fs::write` abre con O_TRUNC: si la escritura falla, el archivo
+/// que había ya se perdió.)
+pub(crate) fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let s = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    let tmp = std::path::PathBuf::from(format!("{}.tmp", path.to_string_lossy()));
-    std::fs::write(&tmp, s).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    let tmp = tmp_sibling(path);
+    let res = (|| -> std::io::Result<()> {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, path)
+    })();
+    res.map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        e.to_string()
+    })
+}
+
+/// Copia ATÓMICA: igual que `write_atomic` pero desde otro archivo. El
+/// destino nunca queda a medio copiar (para archivos grandes o carpetas
+/// que mira Syncthing, donde otro programa podría leer el archivo a medias).
+pub(crate) fn copy_atomic(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = tmp_sibling(dst);
+    let res = (|| -> std::io::Result<()> {
+        std::fs::copy(src, &tmp)?;
+        std::fs::File::open(&tmp)?.sync_all()?;
+        std::fs::rename(&tmp, dst)
+    })();
+    res.map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        e.to_string()
+    })
 }
 
 /// Ante un archivo corrupto que no se puede recuperar: lo renombra a
@@ -289,6 +369,98 @@ mod tests {
         assert_eq!(sanitize_filename("a<b>:c|d?e*f\"g", "f"), "abcdefg");
         // Unicode normal pasa.
         assert_eq!(sanitize_filename("Café ñ", "f"), "Café ñ");
+    }
+    #[test]
+    fn write_atomic_si_falla_no_toca_el_original_ni_deja_temporales() {
+        let dir = tmp_dir().join("atomic_fail");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let destino = dir.join("config.json");
+        std::fs::write(&destino, "ORIGINAL").unwrap();
+        // Forzamos el fallo del rename: el destino pasa a ser una carpeta no vacía.
+        let bloqueado = dir.join("bloqueado");
+        std::fs::create_dir_all(bloqueado.join("x")).unwrap();
+        assert!(write_atomic(&bloqueado, b"NUEVO").is_err());
+        assert!(bloqueado.join("x").exists());
+        let restos: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).collect();
+        assert!(restos.is_empty(), "no deben quedar temporales: {restos:?}");
+        // Camino feliz: reemplaza completo.
+        write_atomic(&destino, b"NUEVO").unwrap();
+        assert_eq!(std::fs::read_to_string(&destino).unwrap(), "NUEVO");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_atomic_con_un_nombre_al_limite() {
+        let dir = tmp_dir().join("atomic_largo");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let destino = dir.join(format!("{}.jpg", "ñ".repeat(125))); // 254 bytes
+        write_atomic(&destino, b"X").unwrap();
+        assert_eq!(std::fs::read(&destino).unwrap(), b"X");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn prune_borra_solo_lo_viejo() {
+        let dir = tmp_dir().join("prune");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let viejo = dir.join("viejo.jpg");
+        let nuevo = dir.join("nuevo.jpg");
+        std::fs::write(&viejo, "a").unwrap();
+        std::fs::write(&nuevo, "b").unwrap();
+        let hace_10_dias = std::time::SystemTime::now() - std::time::Duration::from_secs(10 * 86400);
+        std::fs::File::options().write(true).open(&viejo).unwrap().set_modified(hace_10_dias).unwrap();
+        let borrados = prune_older_than(&dir, std::time::Duration::from_secs(7 * 86400));
+        assert_eq!(borrados, 1);
+        assert!(!viejo.exists() && nuevo.exists() && dir.join("sub").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn copy_atomic_no_deja_el_destino_a_medias_si_falla() {
+        let dir = tmp_dir().join("copy_fail");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dst = dir.join("base.txt");
+        std::fs::write(&dst, "VERSION A").unwrap();
+        // Origen inexistente: la copia falla y el destino queda intacto.
+        assert!(copy_atomic(&dir.join("no-existe"), &dst).is_err());
+        assert_eq!(std::fs::read_to_string(&dst).unwrap(), "VERSION A");
+        let src = dir.join("b.txt");
+        std::fs::write(&src, "VERSION B").unwrap();
+        copy_atomic(&src, &dst).unwrap();
+        assert_eq!(std::fs::read_to_string(&dst).unwrap(), "VERSION B");
+        let temporales = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).count();
+        assert_eq!(temporales, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Guardia: ningún módulo escribe datos con `fs::write`/`fs::copy`
+    /// directos (abren con O_TRUNC: un fallo a mitad destruye lo que había).
+    /// Todo pasa por `write_atomic`/`copy_atomic`/`write_json`.
+    #[test]
+    fn ningun_modulo_escribe_en_el_lugar() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut ofensores = Vec::new();
+        for e in std::fs::read_dir(&src).unwrap().filter_map(|e| e.ok()) {
+            let path = e.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("rs") { continue; }
+            if path.file_name().and_then(|n| n.to_str()) == Some("storage.rs") { continue; }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let code = text.split("#[cfg(test)]").next().unwrap_or("");
+            for (i, line) in code.lines().enumerate() {
+                let l = line.trim_start();
+                if l.starts_with("//") { continue; }
+                if l.contains("fs::write(") || l.contains("fs::copy(") {
+                    ofensores.push(format!("{}:{}: {}", path.file_name().unwrap().to_string_lossy(), i + 1, l.trim()));
+                }
+            }
+        }
+        assert!(ofensores.is_empty(), "escrituras no atómicas:\n{}", ofensores.join("\n"));
     }
 }
 

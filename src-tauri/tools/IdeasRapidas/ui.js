@@ -57,9 +57,61 @@ registerRenderer("ideasrapidas", {
                 const [notes, cats] = await Promise.all([invoke("notes_list"), invoke("notes_categories_list")]);
                 S.notes = notes;
                 S.categories = cats;
-            } catch (e) { S.notes = []; S.categories = []; }
+            } catch (e) {
+                S.notes = []; S.categories = [];
+                // Sin esto la lista salía vacía ("todavía no hay ideas") aunque el archivo
+                // estuviera ahí, resguardado por estar ilegible: el usuario creía haberlas perdido.
+                ctx.toast("No se pudieron leer tus ideas: " + (e?.message || e), { type: "error", duration: 9000 });
+            }
             S.loading = false;
             renderView();
+            if (!S.restoredOnce) { S.restoredOnce = true; restoreDraft(); }
+        }
+
+        // ── Borrador a prueba de cierres ────────────────────────────────
+        // Android puede matar la app en segundo plano mientras escribís: lo
+        // que está en pantalla vive solo en memoria hasta tocar "Guardar".
+        // Se copia a localStorage (cada cambio, y al ocultarse la app) y se
+        // recupera al volver a abrir la herramienta.
+        const DRAFT_KEY = "atelier-idea-draft";
+        let draftTimer = null;
+        function saveDraft() {
+            clearTimeout(draftTimer);
+            draftTimer = null;
+            if (S.view !== "edit" && S.view !== "draw") return;
+            try {
+                if (blocksSignature() === S.editingSnapshot) { localStorage.removeItem(DRAFT_KEY); return; }
+                localStorage.setItem(DRAFT_KEY, JSON.stringify({
+                    id: S.editingId, blocks: S.editingBlocks, categoryId: S.editingCategoryId, snapshot: S.editingSnapshot,
+                }));
+            } catch (e) { /* cuota llena o sin storage: se sigue sin borrador */ }
+        }
+        function scheduleDraft() {
+            if (draftTimer) return;
+            draftTimer = setTimeout(saveDraft, 400);
+        }
+        function clearDraft() {
+            clearTimeout(draftTimer);
+            draftTimer = null;
+            try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+        }
+        const flushDraft = () => { if (!root.isConnected) { document.removeEventListener("visibilitychange", flushDraft); window.removeEventListener("pagehide", flushDraft); return; } if (document.visibilityState !== "visible" || draftTimer) saveDraft(); };
+        document.addEventListener("visibilitychange", flushDraft);
+        window.addEventListener("pagehide", flushDraft);
+
+        function restoreDraft() {
+            let d = null;
+            try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch (e) {}
+            if (!d || !Array.isArray(d.blocks) || !d.blocks.length) return;
+            S.view = "edit";
+            S.editingId = d.id || null;
+            S.editingBlocks = d.blocks;
+            S.editingCategoryId = d.categoryId || null;
+            S.insertAt = null;
+            S.editingSnapshot = typeof d.snapshot === "string" ? d.snapshot : "[]";
+            renderView();
+            ctx.pushBack(exitEdit);
+            ctx.toast("Recuperé la idea que estabas escribiendo.", { type: "success" });
         }
 
         function openNew() {
@@ -115,6 +167,7 @@ registerRenderer("ideasrapidas", {
                     danger: true,
                 }).then((ok) => {
                     if (!ok) { ctx.pushBack(exitEdit); return; }
+                    clearDraft();
                     S.view = "list";
                     S.editingId = null;
                     S.editingBlocks = [];
@@ -122,6 +175,7 @@ registerRenderer("ideasrapidas", {
                 });
                 return;
             }
+            clearDraft();
             S.view = "list";
             S.editingId = null;
             S.editingBlocks = [];
@@ -167,7 +221,7 @@ registerRenderer("ideasrapidas", {
         }
 
         async function saveNote() {
-            if (!hasContent()) { S.view = "list"; renderView(); history.back(); return; }
+            if (!hasContent()) { clearDraft(); S.view = "list"; renderView(); history.back(); return; }
             // Bloques de texto vacíos entre dibujos no aportan nada -- se
             // sacan antes de guardar (pero se conserva al menos uno si todo
             // termina vacío, para no perder el orden si el usuario vuelve a
@@ -176,6 +230,7 @@ registerRenderer("ideasrapidas", {
             try {
                 await invoke("notes_save", { id: S.editingId, blocks, categoryId: S.editingCategoryId });
             } catch (e) { alert("Error: " + e); return; }
+            clearDraft();
             S.view = "list";
             // Desapila el handler de exitEdit de la pila de "atrás" -- ya
             // no aplica (S.view !== "edit" lo hace no-op si llegara a
@@ -373,7 +428,7 @@ registerRenderer("ideasrapidas", {
             S.editingBlocks.forEach((block, i) => {
                 if (block.type === "text") {
                     const ta = el("textarea", { className: "nt-block-textarea", value: block.value, placeholder: "Escribí tu idea..." });
-                    ta.oninput = (e) => { block.value = e.target.value; autoGrow(ta); };
+                    ta.oninput = (e) => { block.value = e.target.value; autoGrow(ta); scheduleDraft(); };
                     blocksWrap.appendChild(ta);
                     setTimeout(() => autoGrow(ta), 0);
                     if (S.editingBlocks.length > 1) {
@@ -541,7 +596,7 @@ registerRenderer("ideasrapidas", {
         function renderView() {
             root.innerHTML = "";
             if (S.view === "list") renderList();
-            else if (S.view === "edit") renderEdit();
+            else if (S.view === "edit") { saveDraft(); renderEdit(); }
             else if (S.view === "draw") renderDraw();
             else if (S.view === "categories") renderCategoriesView();
         }

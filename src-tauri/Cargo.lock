@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "alejo-tools-mobile"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "futures-util",
  "jni 0.21.1",

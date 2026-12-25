@@ -283,7 +283,7 @@ pub fn dl_set_config(app: AppHandle, folder: String) -> Result<(), String> {
     let path = config_path(&app)?;
     let cfg = DownloaderConfig { folder: folder.trim().to_string() };
     let s = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())?;
+    crate::storage::write_atomic(&path, s.as_bytes())?;
     // La carpeta de música nueva entra (y la vieja sigue) en el scope del
     // asset protocol -- el reproductor sirve los .mp3 por asset://.
     crate::refresh_asset_scope(&app);
@@ -889,6 +889,40 @@ pub async fn dl_delete_file(app: AppHandle, path: String) -> Result<(), String> 
     tokio::fs::remove_file(&p).await.map_err(|e| format!("No se pudo borrar: {e}"))
 }
 
+/// `rename` pisa en silencio el archivo que ya tenga ese nombre: renombrar
+/// una canción a un nombre ocupado borraba la otra. Solo se permite si el
+/// destino no existe o es el mismo archivo (cambiar mayúsculas: el
+/// almacenamiento del teléfono no distingue y `exists()` daría true).
+fn check_rename_target(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
+    if !to.exists() {
+        return Ok(());
+    }
+    match (std::fs::canonicalize(from), std::fs::canonicalize(to)) {
+        (Ok(a), Ok(b)) if a == b => Ok(()),
+        _ => Err("Ya existe un archivo con ese nombre.".to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renombrar_no_pisa_otra_cancion() {
+        let dir = std::env::temp_dir().join(format!("atelier_ren_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.mp3");
+        let b = dir.join("b.mp3");
+        std::fs::write(&a, "A").unwrap();
+        std::fs::write(&b, "B").unwrap();
+        assert!(check_rename_target(&a, &b).is_err(), "no debe dejar pisar b.mp3");
+        assert!(check_rename_target(&a, &a).is_ok(), "mismo archivo (cambio de mayúsculas) sí");
+        assert!(check_rename_target(&a, &dir.join("nuevo.mp3")).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 #[tauri::command]
 pub async fn dl_rename_file(app: AppHandle, path: String, new_name: String) -> Result<String, String> {
     if !crate::storage::has_all_files_access(&app).await? {
@@ -903,6 +937,7 @@ pub async fn dl_rename_file(app: AppHandle, path: String, new_name: String) -> R
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("mp3").to_string();
     let base = sanitize_filename(new_name.trim_end_matches(&format!(".{ext}")));
     let new_path = dir.join(format!("{base}.{ext}"));
+    check_rename_target(&p, &new_path)?;
     tokio::fs::rename(&p, &new_path).await.map_err(|e| format!("No se pudo renombrar: {e}"))?;
     Ok(new_path.to_string_lossy().to_string())
 }

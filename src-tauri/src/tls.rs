@@ -45,6 +45,21 @@ pub fn client(user_agent: &str, timeout_secs: u64) -> reqwest::Client {
         .expect("no se pudo construir el cliente HTTP")
 }
 
+/// Cliente para DESCARGAS grandes: sin tope de tiempo total (con
+/// `.timeout()` reqwest corta el cuerpo entero a los N segundos, aunque los
+/// bytes sigan llegando: un APK de decenas de MB en una conexión lenta
+/// fallaba siempre). Aguanta mientras lleguen datos: se corta solo si no
+/// conecta en `connect_secs` o si pasan `idle_secs` sin recibir nada.
+pub fn client_streaming(user_agent: &str, connect_secs: u64, idle_secs: u64) -> reqwest::Client {
+    reqwest::Client::builder()
+        .use_preconfigured_tls(tls_config())
+        .user_agent(user_agent.to_string())
+        .connect_timeout(std::time::Duration::from_secs(connect_secs))
+        .read_timeout(std::time::Duration::from_secs(idle_secs))
+        .build()
+        .expect("no se pudo construir el cliente HTTP")
+}
+
 // ══════════════════════════════════════════════════════════════════════════
 //  NUEVO (bug real reportado por el usuario -- "No se pudo conectar con
 //  Syncthing ... invalid peer certificate: UnknownIssuer"): Syncthing sirve

@@ -149,11 +149,53 @@ struct DownloadProgress {
     percent: Option<f64>,
 }
 
-#[tauri::command]
-pub async fn download_and_install_update(app: AppHandle, url: String) -> Result<(), String> {
+/// Baja el cuerpo de `resp` a `dest` y devuelve (bytes, total anunciado,
+/// sha256 en hex). Si algo falla a mitad (red cortada, disco lleno, tamaño
+/// distinto del anunciado) borra el archivo parcial: nunca queda un APK
+/// truncado que se pueda confundir con uno bueno.
+async fn stream_to_file(
+    resp: reqwest::Response,
+    dest: &std::path::Path,
+    mut on_progress: impl FnMut(u64, Option<u64>),
+) -> Result<(u64, Option<u64>, String), String> {
     use futures_util::StreamExt;
+    use sha2::{Digest, Sha256};
     use tokio::io::AsyncWriteExt;
 
+    let total = resp.content_length();
+    let res: Result<(u64, String), String> = async {
+        let mut file = tokio::fs::File::create(dest).await.map_err(|e| format!("No se pudo crear el archivo: {e}"))?;
+        let mut downloaded: u64 = 0;
+        let mut hasher = Sha256::new();
+        let mut stream = resp.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|e| format!("Error durante la descarga: {e}"))?;
+            file.write_all(&chunk).await.map_err(|e| format!("No se pudo escribir el archivo (¿falta espacio?): {e}"))?;
+            hasher.update(&chunk);
+            downloaded += chunk.len() as u64;
+            on_progress(downloaded, total);
+        }
+        file.flush().await.map_err(|e| e.to_string())?;
+        file.sync_all().await.map_err(|e| e.to_string())?;
+        if let Some(t) = total {
+            if downloaded != t {
+                return Err(format!("La descarga quedó incompleta ({downloaded} de {t} bytes)."));
+            }
+        }
+        Ok((downloaded, format!("{:x}", hasher.finalize())))
+    }
+    .await;
+    match res {
+        Ok((n, hash)) => Ok((n, total, hash)),
+        Err(e) => {
+            let _ = std::fs::remove_file(dest);
+            Err(e)
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn download_and_install_update(app: AppHandle, url: String) -> Result<(), String> {
     // NUEVO (auditoría -- hallazgo CRÍTICO #6): este es un comando Tauri
     // global, invocable desde CUALQUIER tool cargado en el mismo webview --
     // sin esta validación, aceptaba cualquier URL y la descargaba +
@@ -176,7 +218,10 @@ pub async fn download_and_install_update(app: AppHandle, url: String) -> Result<
     // nunca hace falta más de una copia a la vez.
     let _ = std::fs::remove_file(&dest);
 
-    let client = crate::tls::client("Atelier-Updater/1.0", 120);
+    // Sin tope de tiempo TOTAL: el APK pesa decenas de MB y en datos
+    // móviles lentos tarda más de 2 minutos (con `.timeout(120)` se cortaba
+    // siempre). Se corta solo si no conecta o si se queda sin datos 30 s.
+    let client = crate::tls::client_streaming("Atelier-Updater/1.0", 20, 30);
 
     // NUEVO (auditoría -- hallazgo MEDIO): verificación de checksum
     // best-effort. Si el Release publica un archivo "<apk>.sha256" junto
@@ -200,38 +245,27 @@ pub async fn download_and_install_update(app: AppHandle, url: String) -> Result<
     if !resp.status().is_success() {
         return Err(format!("GitHub respondió {} al descargar", resp.status()));
     }
-    let total = resp.content_length();
-
-    let mut file = tokio::fs::File::create(&dest).await.map_err(|e| format!("No se pudo crear el archivo: {e}"))?;
-    let mut downloaded: u64 = 0;
-    let mut stream = resp.bytes_stream();
-    let mut last_emit = std::time::Instant::now();
-    use sha2::{Digest, Sha256};
-    let mut hasher = Sha256::new();
-
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| format!("Error durante la descarga: {e}"))?;
-        file.write_all(&chunk).await.map_err(|e| format!("No se pudo escribir el archivo: {e}"))?;
-        hasher.update(&chunk);
-        downloaded += chunk.len() as u64;
-        // No emitir un evento por cada chunk (miles por segundo a buena
-        // velocidad) -- alcanza con actualizar la UI unas 10 veces por
-        // segundo.
-        if last_emit.elapsed().as_millis() >= 100 {
-            let _ = app.emit("update-download-progress", DownloadProgress {
-                downloaded,
-                total,
-                percent: total.map(|t| (downloaded as f64 / t as f64) * 100.0),
-            });
-            last_emit = std::time::Instant::now();
-        }
-    }
-    file.flush().await.map_err(|e| e.to_string())?;
-    drop(file);
+    let (downloaded, total, actual) = {
+        let app = app.clone();
+        let mut last_emit = std::time::Instant::now();
+        stream_to_file(resp, &dest, move |downloaded, total| {
+            // No emitir un evento por cada chunk (miles por segundo a buena
+            // velocidad) -- alcanza con actualizar la UI unas 10 veces por
+            // segundo.
+            if last_emit.elapsed().as_millis() >= 100 {
+                let _ = app.emit("update-download-progress", DownloadProgress {
+                    downloaded,
+                    total,
+                    percent: total.map(|t| (downloaded as f64 / t as f64) * 100.0),
+                });
+                last_emit = std::time::Instant::now();
+            }
+        })
+        .await?
+    };
     let _ = app.emit("update-download-progress", DownloadProgress { downloaded, total, percent: Some(100.0) });
 
     if let Some(expected) = expected_sha256 {
-        let actual = format!("{:x}", hasher.finalize());
         if actual != expected {
             let _ = std::fs::remove_file(&dest);
             return Err("El archivo descargado no coincide con el checksum publicado -- puede estar corrupto o haber sido reemplazado. No se instaló nada.".to_string());
@@ -271,6 +305,62 @@ mod tests {
         assert_eq!(pick_apk(&both, "arm"), Some(2));
         assert_eq!(pick_apk(&["atelier.apk.sha256", "atelier.apk"], "aarch64"), Some(1));
         assert_eq!(pick_apk(&["atelier-arm64.apk"], "arm"), None);
+    }
+
+    /// Servidor HTTP local que manda `chunks` trozos de 1000 bytes, uno cada
+    /// `pausa_ms`. Si `cortar_a_la_mitad`, anuncia el largo completo pero
+    /// cierra la conexión a mitad (red que se cae).
+    fn servidor_lento(chunks: usize, pausa_ms: u64, cortar_a_la_mitad: bool) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let mut buf = [0u8; 2048];
+                let _ = s.read(&mut buf);
+                let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", chunks * 1000).as_bytes());
+                let enviar = if cortar_a_la_mitad { chunks / 2 } else { chunks };
+                for _ in 0..enviar {
+                    std::thread::sleep(std::time::Duration::from_millis(pausa_ms));
+                    if s.write_all(&[b'a'; 1000]).is_err() { return; }
+                    let _ = s.flush();
+                }
+            }
+        });
+        format!("http://127.0.0.1:{port}/app.apk")
+    }
+
+    fn bajar(client: &reqwest::Client, url: &str, dest: &std::path::Path) -> Result<(u64, Option<u64>, String), String> {
+        tauri::async_runtime::block_on(async {
+            let resp = client.get(url).send().await.map_err(|e| e.to_string())?;
+            stream_to_file(resp, dest, |_, _| {}).await
+        })
+    }
+
+    #[test]
+    fn descarga_lenta_pero_viva_no_se_corta_por_tiempo_total() {
+        let dest = std::env::temp_dir().join(format!("atelier_dl_lenta_{}.apk", std::process::id()));
+        // 6 trozos cada 500 ms = 3 s en total. Con un tope TOTAL de 2 s (como el
+        // `.timeout(120)` de antes, a otra escala) la descarga se corta aunque
+        // lleguen datos todo el tiempo.
+        let url = servidor_lento(6, 500, false);
+        let viejo = crate::tls::client("test", 2);
+        assert!(bajar(&viejo, &url, &dest).is_err(), "el cliente con tope total tiene que fallar");
+        // Con corte por inactividad (2 s sin datos) la misma descarga termina bien.
+        let url = servidor_lento(6, 500, false);
+        let nuevo = crate::tls::client_streaming("test", 2, 2);
+        let (n, total, _hash) = bajar(&nuevo, &url, &dest).expect("la descarga viva debe completarse");
+        assert_eq!((n, total), (6000, Some(6000)));
+        let _ = std::fs::remove_file(&dest);
+    }
+
+    #[test]
+    fn descarga_cortada_a_la_mitad_no_deja_archivo_parcial() {
+        let dest = std::env::temp_dir().join(format!("atelier_dl_corta_{}.apk", std::process::id()));
+        let url = servidor_lento(6, 10, true);
+        let client = crate::tls::client_streaming("test", 2, 2);
+        assert!(bajar(&client, &url, &dest).is_err());
+        assert!(!dest.exists(), "un APK truncado no puede quedar en disco");
     }
 
     #[test]

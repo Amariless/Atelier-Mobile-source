@@ -211,6 +211,20 @@ fn cleanup_stale_update_apk(app: &tauri::AppHandle) {
     }
 }
 
+/// Los caches de la app (páginas escaneadas, archivos compartidos, fotos de
+/// la cámara, previews de música) nunca se vaciaban y con el uso llenaban el
+/// disco. Al arrancar se borra, en segundo plano, lo que tenga más de 7 días.
+fn prune_caches(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let Ok(cache) = app.path().app_cache_dir() else { return };
+    std::thread::spawn(move || {
+        let week = std::time::Duration::from_secs(7 * 24 * 3600);
+        for d in ["scanner", "share_in", "camera_capture", "dl_preview"] {
+            storage::prune_older_than(&cache.join(d), week);
+        }
+    });
+}
+
 // NUEVO (auditoría -- contrato roto latente): main.js invoca `run_tool` y
 // `kill_tool` (el patrón de ESCRITORIO: shellear tool.py con Python, que
 // acá a propósito no existe) pero nunca estuvieron registrados en el
@@ -236,6 +250,7 @@ pub fn run() {
         .setup(|app| {
             refresh_asset_scope(app.handle());
             cleanup_stale_update_apk(app.handle());
+            prune_caches(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

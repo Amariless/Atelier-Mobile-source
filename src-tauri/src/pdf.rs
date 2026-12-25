@@ -55,7 +55,7 @@ pub fn pdf_set_config(app: AppHandle, folder: String) -> Result<(), String> {
     let path = config_path(&app)?;
     let cfg = PdfConfig { folder: folder.trim().to_string() };
     let s = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())
+    crate::storage::write_atomic(&path, s.as_bytes())
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -98,9 +98,7 @@ fn write_all_progress(app: &AppHandle, all: &std::collections::HashMap<String, P
     // recién después se renombra -- así una escritura interrumpida (o una
     // concurrente) nunca deja pdf_progress.json truncado/corrupto a medio
     // escribir.
-    let tmp_path = path.with_extension("json.tmp");
-    std::fs::write(&tmp_path, s).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp_path, &path).map_err(|e| e.to_string())
+    crate::storage::write_atomic(&path, s.as_bytes())
 }
 
 #[tauri::command]

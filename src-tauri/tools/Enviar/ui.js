@@ -244,20 +244,24 @@ ctx.registerShareHandler({
             return;
         }
         let sent = 0;
+        let fallo = null;
         const d = new Date();
         const p = (n) => String(n).padStart(2, "0");
         const ts = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
         for (const item of items) {
             for (const file of item.files || []) {
                 const base = file.split("/").pop() || "";
-                try { await invoke("push_send_file", { srcPath: file, name: `env_${ts}_${base}` }); sent++; } catch (e) {}
+                try { await invoke("push_send_file", { srcPath: file, name: `env_${ts}_${base}` }); sent++; } catch (e) { fallo = e; }
             }
             const text = (item.text || "").trim();
             if (text) {
                 const slug = text.replace(/^https?:\/\//, "").split(/[\s/?#]/)[0]?.slice(0, 40);
-                try { await invoke("push_send_text", { name: `env_${ts}_${slug}`, text, sourceApp: item.app || "" }); sent++; } catch (e) {}
+                try { await invoke("push_send_text", { name: `env_${ts}_${slug}`, text, sourceApp: item.app || "" }); sent++; } catch (e) { fallo = e; }
             }
         }
         if (sent > 0) ctx.toast(sent === 1 ? "Enviado a la PC" : `${sent} cosas enviadas a la PC`, { type: "success" });
+        // Los items ya salieron de la cola de shares: si algo no se pudo
+        // guardar (disco lleno, carpeta sin permiso), hay que decirlo.
+        if (fallo !== null) ctx.toast(`No se pudo enviar a la PC: ${fallo?.message || fallo}`, { type: "error", duration: 6000 });
     },
 });

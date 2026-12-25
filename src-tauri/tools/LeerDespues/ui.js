@@ -156,11 +156,13 @@ ctx.registerShareHandler({
     match: (items) => items.some(i => /\bhttps?:\/\//i.test(i.text || "")),
     onItems: async (items) => {
         let added = 0;
+        let fallo = null;
         for (const item of items) {
             const url = (item.text || "").match(/https?:\/\/[^\s]+/)?.[0]?.replace(/[.,;)]+$/, "");
             if (!url) continue;
-            try { await invoke("links_add", { url, appLabel: item.app || "", title: "" }); added++; } catch (e) {}
+            try { await invoke("links_add", { url, appLabel: item.app || "", title: "" }); added++; } catch (e) { fallo = e; }
         }
         if (added) ctx.toast(added === 1 ? "Guardado para leer después" : `${added} enlaces guardados`, { type: "success" });
+        if (fallo !== null) ctx.toast(`No se pudo guardar el enlace: ${fallo?.message || fallo}`, { type: "error", duration: 6000 });
     },
 });

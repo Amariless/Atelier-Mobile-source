@@ -106,7 +106,7 @@ pub struct CollectionInfo {
 fn to_info(app: &AppHandle, c: &Collection) -> CollectionInfo {
     let dir = collection_dir(app, c);
     let image_count = std::fs::read_dir(&dir)
-        .map(|rd| rd.filter_map(|e| e.ok()).filter(|e| e.path().is_file()).count())
+        .map(|rd| rd.filter_map(|e| e.ok()).filter(|e| e.path().is_file() && !crate::storage::is_atomic_tmp(&e.file_name().to_string_lossy())).count())
         .unwrap_or(0);
     CollectionInfo {
         id: c.id.clone(),
@@ -238,6 +238,9 @@ pub fn collections_list_images(app: AppHandle, id: String) -> Result<Vec<Collect
                 continue;
             }
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            if crate::storage::is_atomic_tmp(&name) {
+                continue;
+            }
             let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
             out.push(CollectionImage { name, path: path.to_string_lossy().to_string(), size_bytes });
         }
@@ -273,7 +276,7 @@ pub async fn collections_add_image(app: AppHandle, id: String, filename: String,
         return Err("Nombre de archivo inválido.".to_string());
     }
     let path = dir.join(&safe_name);
-    std::fs::write(&path, &bytes).map_err(|e| format!("No se pudo guardar {safe_name}: {e}"))?;
+    crate::storage::write_atomic(&path, &bytes).map_err(|e| format!("No se pudo guardar {safe_name}: {e}"))?;
     items[idx].updated_at = now_millis();
     write_all(&app, &items)?;
     Ok(path.to_string_lossy().to_string())

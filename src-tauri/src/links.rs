@@ -213,6 +213,27 @@ pub struct FetchedContent {
     pub text: String,
 }
 
+const MAX_PAGE_BYTES: usize = 2 * 1024 * 1024;
+
+/// Lee el cuerpo de la respuesta sin pasarse de `max` bytes en memoria.
+async fn read_capped(resp: reqwest::Response, max: usize) -> Result<Vec<u8>, String> {
+    use futures_util::StreamExt;
+    let too_big = || "La página es demasiado grande para guardar offline.".to_string();
+    if resp.content_length().is_some_and(|n| n > max as u64) {
+        return Err(too_big());
+    }
+    let mut out = Vec::new();
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| e.to_string())?;
+        if out.len() + chunk.len() > max {
+            return Err(too_big());
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
+}
+
 /// Baja la página del link y extrae título + texto plano. No persiste:
 /// el frontend decide si guardar el texto offline o solo mostrarlo.
 #[tauri::command]
@@ -226,11 +247,10 @@ pub async fn links_fetch(app: AppHandle, id: String) -> Result<FetchedContent, S
         return Err(format!("El sitio respondió {}", resp.status()));
     }
     // Tope de 2MB: nadie necesita más para leer un artículo, y evita que
-    // una página enorme se coma la RAM.
-    let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() > 2 * 1024 * 1024 {
-        return Err("La página es demasiado grande para guardar offline.".to_string());
-    }
+    // una página enorme se coma la RAM (se corta APENAS se pasa del tope:
+    // `resp.bytes()` bajaba el cuerpo entero a memoria y recién después
+    // miraba el tamaño -- un enlace a un video de 1 GB mataba la app).
+    let bytes = read_capped(resp, MAX_PAGE_BYTES).await?;
     let html = String::from_utf8_lossy(&bytes);
 
     let (title, text) = extract_article(&html);
@@ -256,6 +276,46 @@ pub fn links_save_content(app: AppHandle, id: String, title: String, text: Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Servidor que manda `total` bytes en trozos de 64 KB (sin
+    /// Content-Length, como un streaming) y devuelve cuántos alcanzó a
+    /// mandar cuando el cliente se fue.
+    fn servidor_enorme(total: usize) -> (String, std::sync::mpsc::Receiver<usize>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let Ok((mut s, _)) = listener.accept() else { return };
+            let mut buf = [0u8; 2048];
+            let _ = s.read(&mut buf);
+            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+            let chunk = [b'x'; 65536];
+            let mut sent = 0usize;
+            while sent < total && s.write_all(&chunk).is_ok() {
+                sent += chunk.len();
+            }
+            let _ = tx.send(sent);
+        });
+        (format!("http://127.0.0.1:{port}/video"), rx)
+    }
+
+    #[test]
+    fn pagina_enorme_se_corta_al_pasar_el_tope_y_no_se_baja_entera() {
+        let total = 200 * 1024 * 1024;
+        let client = crate::tls::client("test", 30);
+        // Antes: `resp.bytes()` se tragaba los 200 MB en memoria.
+        let (url, rx) = servidor_enorme(total);
+        let todo = tauri::async_runtime::block_on(async { client.get(&url).send().await.unwrap().bytes().await.unwrap().len() });
+        assert_eq!(todo, total);
+        let _ = rx.recv();
+        // Ahora: error apenas pasa de 2 MB; el servidor ve el corte enseguida.
+        let (url, rx) = servidor_enorme(total);
+        let r = tauri::async_runtime::block_on(async { read_capped(client.get(&url).send().await.unwrap(), MAX_PAGE_BYTES).await });
+        assert!(r.is_err());
+        let enviados = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+        assert!(enviados < 64 * 1024 * 1024, "el servidor mandó {enviados} bytes: el cliente no cortó a tiempo");
+    }
 
     #[test]
     fn extract_url_de_texto_compartido() {

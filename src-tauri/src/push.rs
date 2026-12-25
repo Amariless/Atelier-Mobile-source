@@ -89,7 +89,8 @@ pub async fn push_send_text(app: AppHandle, name: String, text: String, source_a
         text
     );
     let path = dir.join(&file_name);
-    tokio::fs::write(&path, body).await.map_err(|e| format!("No se pudo escribir: {e}"))?;
+    // Atómico: la PC mira to_pc/ y no tiene que ver nunca un envío a medias.
+    crate::storage::write_atomic(&path, body.as_bytes()).map_err(|e| format!("No se pudo escribir: {e}"))?;
     Ok(file_name)
 }
 
@@ -112,7 +113,11 @@ pub async fn push_send_file(app: AppHandle, src_path: String, name: String) -> R
         file_name = format!("{base}-{i}.{ext}");
         i += 1;
     }
-    tokio::fs::copy(&src, dir.join(&file_name)).await.map_err(|e| format!("No se pudo copiar: {e}"))?;
+    let dst = dir.join(&file_name);
+    tokio::task::spawn_blocking(move || crate::storage::copy_atomic(&src, &dst))
+        .await
+        .map_err(|e| format!("Error interno: {e}"))?
+        .map_err(|e| format!("No se pudo copiar: {e}"))?;
     Ok(file_name)
 }
 
@@ -138,7 +143,7 @@ async fn list_dir(dir: &PathBuf) -> Result<Vec<ReceivedFile>, String> {
     let Ok(mut entries) = tokio::fs::read_dir(dir).await else { return Ok(Vec::new()) };
     while let Ok(Some(entry)) = entries.next_entry().await {
         let path = entry.path();
-        if path.is_dir() {
+        if path.is_dir() || crate::storage::is_atomic_tmp(&entry.file_name().to_string_lossy()) {
             continue;
         }
         let Ok(meta) = entry.metadata().await else { continue };

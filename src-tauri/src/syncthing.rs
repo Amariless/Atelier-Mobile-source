@@ -84,7 +84,7 @@ pub fn sync_set_config(app: AppHandle, host: String, api_key: String) -> Result<
         api_key: api_key.trim().to_string(),
     };
     let s = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())
+    crate::storage::write_atomic(&path, s.as_bytes())
 }
 
 fn require_config(app: &AppHandle) -> Result<SyncConfig, String> {
@@ -586,7 +586,7 @@ pub async fn sync_resolve_conflict(
     let keep = valid[all_paths.len() + 1].clone();
     let _ = folder_id; // informativo para el frontend; la validación es por ruta real
     if keep != base {
-        std::fs::copy(&keep, &base).map_err(|e| format!("No se pudo aplicar la versión elegida: {e}"))?;
+        crate::storage::copy_atomic(&keep, &base).map_err(|e| format!("No se pudo aplicar la versión elegida: {e}"))?;
     }
     // NUEVO (auditoría -- hallazgo MENOR #7): antes se ignoraban todos los
     // errores de borrado con `let _ = ...`. Ahora se intentan TODOS los

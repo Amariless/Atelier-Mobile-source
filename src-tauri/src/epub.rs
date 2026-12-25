@@ -102,7 +102,7 @@ pub fn book_set_config(app: AppHandle, folder: String, font_size: u32) -> Result
     let path = config_path(&app)?;
     let cfg = BookConfig { folder: shared_folder, font_size: font_size.clamp(12, 32) };
     let s = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())
+    crate::storage::write_atomic(&path, s.as_bytes())
 }
 
 #[derive(Serialize)]
@@ -533,9 +533,7 @@ fn read_all_progress(app: &AppHandle) -> HashMap<String, BookProgress> {
 fn write_all_progress(app: &AppHandle, all: &HashMap<String, BookProgress>) -> Result<(), String> {
     let path = progress_path(app)?;
     let s = serde_json::to_string_pretty(all).map_err(|e| e.to_string())?;
-    let tmp_path = path.with_extension("json.tmp");
-    std::fs::write(&tmp_path, s).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp_path, &path).map_err(|e| e.to_string())
+    crate::storage::write_atomic(&path, s.as_bytes())
 }
 
 #[tauri::command]
@@ -602,5 +600,34 @@ mod tests {
         let chapter = zip_read_entry(&mut zip, &parsed.spine[0]).unwrap();
         assert!(String::from_utf8(chapter).unwrap().contains("Había una vez"));
         std::fs::remove_file(&path).unwrap();
+    }
+
+    /// Un epub malicioso declara 10 bytes en la cabecera y trae un deflate que
+    /// se expande a 120 MB: el tope de 50 MB no puede fiarse del tamaño declarado.
+    #[test]
+    fn entrada_que_miente_en_el_tamano_no_se_carga_entera() {
+        let path = std::env::temp_dir().join(format!("atelier-bomba-{}.epub", std::process::id()));
+        {
+            let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+            z.start_file("bomba.xhtml", SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated)).unwrap();
+            let ceros = vec![0u8; 1024 * 1024];
+            for _ in 0..120 { z.write_all(&ceros).unwrap(); }
+            z.finish().unwrap();
+        }
+        // Falsifica el tamaño descomprimido (local header y directorio central).
+        let mut bytes = std::fs::read(&path).unwrap();
+        let mentira = 10u32.to_le_bytes();
+        for i in 0..bytes.len() - 30 {
+            if bytes[i..i + 4] == [0x50, 0x4b, 0x03, 0x04] { bytes[i + 22..i + 26].copy_from_slice(&mentira); }
+            if bytes[i..i + 4] == [0x50, 0x4b, 0x01, 0x02] { bytes[i + 24..i + 28].copy_from_slice(&mentira); }
+        }
+        std::fs::write(&path, &bytes).unwrap();
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        let r = zip_read_entry(&mut zip, "bomba.xhtml");
+        let _ = std::fs::remove_file(&path);
+        match r {
+            Ok(v) => assert!(v.len() as u64 <= MAX_ZIP_ENTRY_BYTES, "se cargaron {} bytes en memoria", v.len()),
+            Err(_) => {}
+        }
     }
 }

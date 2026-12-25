@@ -115,7 +115,7 @@ registerRenderer("settings", {
             const f = FOLDERS.find(x => x.key === res.key);
             const pathEl = pathElByKey[res.key];
             if (!f || !pathEl) return;
-            f.set(res.path).then(() => { pathEl.textContent = res.path; }).catch(() => {});
+            f.set(res.path).then(() => { pathEl.textContent = res.path; }).catch(e => alert("No se pudo guardar la carpeta: " + e));
         });
 
         const btn = wrap.querySelector("#st-update-btn");
